@@ -117,19 +117,6 @@ public enum KeyboardType
     WhiteOnly,
     SingleZoneRgb,
     ThreeZoneRgb,
-    PerKeyRgb,
-}
-
-/// <summary>Effects that run inside the embedded controller itself (no CPU usage).</summary>
-public enum HardwareEffect
-{
-    Breathe,
-    Cycle,
-    Wave,
-    Dance,
-    Flash,
-    RandomColor,
-    Tempo,
 }
 
 public enum FanMode
@@ -137,6 +124,7 @@ public enum FanMode
     Auto,
     Max,
     Custom,
+    Static,
 }
 
 /// <summary>Clevo performance profiles (the four modes of the Clevo Control Center).</summary>
@@ -146,14 +134,6 @@ public enum PerformanceProfile
     PowerSaving,
     Performance,
     Entertainment,
-}
-
-/// <summary>Windows 10/11 power mode slider ("power overlay").</summary>
-public enum WindowsPowerMode
-{
-    BestEfficiency,
-    Balanced,
-    BestPerformance,
 }
 
 /// <summary>Clevo "FlexiCharger": charging starts below <see cref="Start"/> % and stops at <see cref="Stop"/> %.</summary>

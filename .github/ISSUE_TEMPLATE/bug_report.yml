@@ -23,7 +23,6 @@ body:
       options:
         - Windows 11
         - Windows 10
-        - Linux
     validations:
       required: true
   - type: input
@@ -42,6 +41,6 @@ body:
     attributes:
       label: Log
       description: |
-        The relevant part of the log file: `%APPDATA%\ClevoControl\clevocontrol.log` (Windows) or `~/.config/ClevoControl/clevocontrol.log` (Linux).
+        The relevant part of the log file: `%APPDATA%\ClevoControl\clevocontrol.log`.
         It contains no personal data.
       render: text

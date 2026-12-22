@@ -40,12 +40,6 @@ internal static partial class Win32
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS status);
 
-    [LibraryImport("powrprof.dll")]
-    public static partial uint PowerSetActiveOverlayScheme(in Guid overlay);
-
-    [LibraryImport("powrprof.dll")]
-    public static partial uint PowerGetEffectiveOverlayScheme(out Guid overlay);
-
     // --- GDI for screen sampling ---
     public const int HALFTONE = 4;
     public const uint SRCCOPY = 0x00CC0020;

@@ -1,5 +1,3 @@
-using System.Net.Sockets;
-using System.Text;
 using ClevoControl.Core;
 using ClevoControl.Core.Lighting;
 using ClevoControl.Core.Services;
@@ -45,6 +43,45 @@ public class RgbColorTests
     }
 }
 
+public class StaticLightingTests
+{
+    [Fact]
+    public void Applies_one_static_color_and_turns_the_keyboard_off_when_disabled()
+    {
+        var hardware = new ClevoControl.Core.Hardware.SimulatedHardware("test");
+        var settings = new KeyboardSettings { Color = new RgbColor(20, 40, 60) };
+        using var lighting = new LightingEngine(hardware, settings);
+        using var changed = new ManualResetEventSlim();
+        var expected = new RgbColor(60, 40, 20);
+        lighting.ColorChanged += color => { if (color == expected) changed.Set(); };
+
+        settings.Color = expected;
+        lighting.Apply(settings);
+
+        Assert.True(changed.Wait(TimeSpan.FromSeconds(2)));
+        Assert.Equal(new RgbColor(43, 40, 16), hardware.LastColor);
+        Assert.True(hardware.KeyboardOn);
+
+        settings.Brightness = 40;
+        lighting.Apply(settings);
+        Assert.True(SpinWait.SpinUntil(() => hardware.LastBrightness == 102, TimeSpan.FromSeconds(2)));
+
+        hardware.SetKeyboardColor(RgbColor.Black);
+        hardware.SetKeyboardPower(false);
+        lighting.Apply(settings);
+        Assert.True(SpinWait.SpinUntil(() => hardware.KeyboardOn && hardware.LastColor == new RgbColor(43, 40, 16), TimeSpan.FromSeconds(2)));
+
+        changed.Reset();
+        settings.Enabled = false;
+        lighting.Apply(settings);
+        Assert.True(SpinWait.SpinUntil(() => !hardware.KeyboardOn, TimeSpan.FromSeconds(2)));
+
+        settings.Enabled = true;
+        lighting.Apply(settings);
+        Assert.True(SpinWait.SpinUntil(() => hardware.KeyboardOn && hardware.LastBrightness == 102 && hardware.LastColor == new RgbColor(43, 40, 16), TimeSpan.FromSeconds(2)));
+    }
+}
+
 public class FanCurveTests
 {
     private static readonly List<FanCurvePoint> Curve = [new(40, 20), new(60, 40), new(80, 80)];
@@ -67,21 +104,6 @@ public class FanCurveTests
     public void Safety_floor_always_applies(double duty, int temp, double expected) => Assert.Equal(expected, FanController.Safe(duty, temp));
 }
 
-public class ScreenTests
-{
-    [Fact]
-    public void Finds_monitors_and_samples_a_color()
-    {
-        var monitors = ScreenSampler.GetMonitors();
-        Assert.NotEmpty(monitors);
-        Assert.All(monitors, m => Assert.True(m.Width > 0 && m.Height > 0));
-        // Desktops that forbid screen capture (GNOME/KDE on Wayland without grim) are a supported case, not a failure.
-        if (ClevoControl.Core.Platform.ScreenGrabber.UnsupportedReason is not null) return;
-        using var sampler = new ScreenSampler();
-        Assert.NotNull(sampler.Sample(monitors[0]));
-    }
-}
-
 public class SettingsTests
 {
     [Fact]
@@ -93,13 +115,15 @@ public class SettingsTests
             var store = new SettingsStore(dir);
             Assert.True(store.IsFirstRun);
             store.Current.Keyboard.Color = new RgbColor(1, 2, 3);
-            store.Current.Keyboard.Effect = LightingEffectKind.Music;
             store.Current.Fan.CpuCurve.Add(new FanCurvePoint(99, 99));
+            store.Current.Fan.Mode = FanMode.Static;
+            store.Current.Fan.StaticDuty = 60;
             store.SaveNow();
             var again = new SettingsStore(dir);
             Assert.False(again.IsFirstRun);
             Assert.Equal(new RgbColor(1, 2, 3), again.Current.Keyboard.Color);
-            Assert.Equal(LightingEffectKind.Music, again.Current.Keyboard.Effect);
+            Assert.Equal(FanMode.Static, again.Current.Fan.Mode);
+            Assert.Equal(60, again.Current.Fan.StaticDuty);
             Assert.Contains(again.Current.Fan.CpuCurve, p => p.Temperature == 99);
         }
         finally
@@ -107,65 +131,43 @@ public class SettingsTests
             Directory.Delete(dir, true);
         }
     }
-}
 
-public class OpenRgbServerTests
-{
-    private static byte[] Packet(uint dev, uint id, byte[] data)
+    [Theory]
+    [InlineData("Music")]
+    [InlineData("PerKey")]
+    [InlineData("Off")]
+    [InlineData("ScreenRegion")]
+    public void Legacy_lighting_modes_load_as_static_color_settings(string effect)
     {
-        var p = new byte[16 + data.Length];
-        Encoding.ASCII.GetBytes("ORGB").CopyTo(p, 0);
-        BitConverter.GetBytes(dev).CopyTo(p, 4);
-        BitConverter.GetBytes(id).CopyTo(p, 8);
-        BitConverter.GetBytes((uint)data.Length).CopyTo(p, 12);
-        data.CopyTo(p, 16);
-        return p;
-    }
+        var dir = Path.Combine(Path.GetTempPath(), "clevocontrol-test-" + Guid.NewGuid());
+        try
+        {
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "settings.json"), $$"""{"Keyboard":{"Effect":"{{effect}}","Color":"#010203"},"Fan":{"Mode":"Static","StaticDuty":60},"General":{"SceneHotkeys":true,"QuickTiles":["kblight","ambient","mute","micmute","throttle","winkey","hotkeys"]},"Cooling":{"Mode":"Cool","SavedBoostMode":0,"SavedMaxState":80},"KeyRemap":{"KeyboardLayout":"de","Enabled":true},"Games":{"OpenRgbServerEnabled":true},"Scenes":[{"Name":"Gaming"}]}""");
+            using var store = new SettingsStore(dir);
+            Assert.Equal(new RgbColor(1, 2, 3), store.Current.Keyboard.Color);
+            Assert.DoesNotContain("hotkeys", store.Current.General.QuickTiles);
+            Assert.DoesNotContain("ambient", store.Current.General.QuickTiles);
+            Assert.DoesNotContain("mute", store.Current.General.QuickTiles);
+            Assert.DoesNotContain("micmute", store.Current.General.QuickTiles);
+            Assert.DoesNotContain("throttle", store.Current.General.QuickTiles);
+            Assert.DoesNotContain("winkey", store.Current.General.QuickTiles);
+            Assert.Equal(FanMode.Static, store.Current.Fan.Mode);
+            Assert.Equal(60, store.Current.Fan.StaticDuty);
+            Assert.True(store.SaveNow());
 
-    private static async Task<(uint Id, byte[] Data)> Read(NetworkStream s)
-    {
-        var h = new byte[16];
-        await s.ReadExactlyAsync(h);
-        Assert.Equal("ORGB", Encoding.ASCII.GetString(h, 0, 4));
-        var data = new byte[BitConverter.ToUInt32(h, 12)];
-        await s.ReadExactlyAsync(data);
-        return (BitConverter.ToUInt32(h, 8), data);
-    }
-
-    [Fact]
-    public async Task Speaks_the_openrgb_protocol()
-    {
-        var received = new TaskCompletionSource<RgbColor>();
-        var port = 46000 + Random.Shared.Next(1000);
-        using var server = new OpenRgbServer(port, "Test Keyboard", () => new RgbColor(10, 20, 30), c => received.TrySetResult(c));
-        using var client = new TcpClient();
-        await client.ConnectAsync("127.0.0.1", port);
-        var s = client.GetStream();
-
-        await s.WriteAsync(Packet(0, 40, BitConverter.GetBytes(4u)));
-        var (id, data) = await Read(s);
-        Assert.Equal(40u, id);
-        Assert.Equal(1u, BitConverter.ToUInt32(data));
-
-        await s.WriteAsync(Packet(0, 0, []));
-        (id, data) = await Read(s);
-        Assert.Equal(1u, BitConverter.ToUInt32(data));
-
-        await s.WriteAsync(Packet(0, 1, BitConverter.GetBytes(1u)));
-        (id, data) = await Read(s);
-        Assert.Equal(1u, id);
-        Assert.Equal((uint)data.Length, BitConverter.ToUInt32(data, 0)); // size prefix matches
-        Assert.Equal(5, BitConverter.ToInt32(data, 4));                  // keyboard
-        Assert.Contains("Test Keyboard", Encoding.ASCII.GetString(data));
-
-        // UPDATELEDS: u32 size, u16 count, u32 color (R | G<<8 | B<<16)
-        var payload = new byte[10];
-        BitConverter.GetBytes(10u).CopyTo(payload, 0);
-        BitConverter.GetBytes((ushort)1).CopyTo(payload, 4);
-        BitConverter.GetBytes(0x00336699u).CopyTo(payload, 6);
-        await s.WriteAsync(Packet(0, 1050, payload));
-        var color = await received.Task.WaitAsync(TimeSpan.FromSeconds(3));
-        Assert.Equal(new RgbColor(0x99, 0x66, 0x33), color);
+            var saved = File.ReadAllText(store.FilePath);
+            Assert.DoesNotContain("\"Effect\"", saved);
+            Assert.DoesNotContain("\"SceneHotkeys\"", saved);
+            Assert.DoesNotContain("\"KeyRemap\"", saved);
+            Assert.DoesNotContain("\"Cooling\"", saved);
+            Assert.DoesNotContain("\"Games\"", saved);
+            Assert.DoesNotContain("\"Scenes\"", saved);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
     }
 }
 
@@ -179,36 +181,6 @@ public class ProfileMappingTests
     [InlineData(PerformanceProfile.Entertainment, 3u)]
     public void Ec_value_equals_clevo_ui_index(PerformanceProfile p, uint ec) =>
         Assert.Equal(ec, ClevoControl.Core.Hardware.ClevoHardware.ProfileToEc(p));
-}
-
-public class KeyRemapTests
-{
-    [Theory]
-    [InlineData("Ctrl+Shift+Esc", new[] { 0x11, 0x10, 0x1B })]
-    [InlineData("Win+D", new[] { 0x5B, 0x44 })]
-    [InlineData("MediaPlayPause", new[] { 0xB3 })]
-    [InlineData("Strg + Alt + Entf", new[] { 0x11, 0x12, 0x2E })]
-    [InlineData("F12", new[] { 0x7B })]
-    public void Parses_shortcuts(string text, int[] expected) =>
-        Assert.Equal(expected, ClevoControl.Core.Services.KeyRemapService.ParseShortcut(text));
-
-    [Fact]
-    public void Rejects_unknown_keys() => Assert.Null(ClevoControl.Core.Services.KeyRemapService.ParseShortcut("Ctrl+Banana"));
-
-    [Fact]
-    public void Describes_mapping() =>
-        Assert.Equal("Ctrl+Shift+F5", ClevoControl.Core.Services.KeyRemapService.Describe(new KeyMapping { Key = 0x74, Ctrl = true, Shift = true }));
-
-    [Fact]
-    public void Filter_swallows_only_mapped_keys_and_their_key_up()
-    {
-        var svc = new ClevoControl.Core.Services.KeyRemapService();
-        svc.Apply(new KeyRemapSettings { Enabled = true, Mappings = [new KeyMapping { Key = 0x13, Action = KeyActionType.Disable }] });
-        Assert.True(svc.Filter(0x13, true));   // Pause down swallowed
-        Assert.True(svc.Filter(0x13, false));  // and its key-up
-        Assert.False(svc.Filter(0x41, true));  // 'A' untouched
-        Assert.False(svc.Filter(0x13, false)); // stray key-up not swallowed
-    }
 }
 
 public class MonitorTests
@@ -231,14 +203,17 @@ public class FanOverrideTests
         public bool IsReal => false;
         public string Description => "test";
         public KeyboardType KeyboardType => KeyboardType.SingleZoneRgb;
+        public List<(byte Cpu, byte Gpu1, byte Gpu2)> Duties { get; } = [];
         public (FanReading Cpu, FanReading Gpu, FanReading? Gpu2) ReadFans() => (new(1000, 30, 50), new(1000, 30, 50), null);
         public void SetKeyboardColor(RgbColor color) { }
-        public void SetKeyboardZoneColor(int zone, RgbColor color) { }
         public void SetKeyboardBrightness(byte level) { }
         public void SetKeyboardPower(bool on) { }
-        public void SetKeyboardHardwareEffect(HardwareEffect effect) { }
         public void SetFanMode(FanMode mode) => Calls.Add("mode:" + mode);
-        public void SetFanDuty(byte cpu, byte gpu1, byte gpu2) => Calls.Add("duty");
+        public void SetFanDuty(byte cpu, byte gpu1, byte gpu2)
+        {
+            Calls.Add("duty");
+            Duties.Add((cpu, gpu1, gpu2));
+        }
         public void SetPerformanceProfile(PerformanceProfile profile) { }
         public PerformanceProfile? ReadStoredPerformanceProfile() => null;
         public ChargeLimitInfo? ReadChargeLimit() => null;
@@ -276,6 +251,38 @@ public class FanOverrideTests
     }
 
     [Fact]
+    public void Static_mode_applies_exact_speed_immediately_and_updates_while_active()
+    {
+        var hw = new CountingHardware();
+        using var sensors = new ClevoControl.Core.Services.SensorService(hw) { Paused = true };
+        var settings = new FanSettings { Mode = FanMode.Static, StaticDuty = 60 };
+        using var fans = new ClevoControl.Core.Services.FanController(hw, sensors, settings);
+
+        Assert.Equal((byte)153, hw.Duties[0].Cpu);
+        Assert.Equal((byte)153, hw.Duties[0].Gpu1);
+        Assert.Equal((byte)153, hw.Duties[0].Gpu2);
+        Assert.True(settings.OverrideActive);
+
+        settings.StaticDuty = 40;
+        fans.Apply(settings);
+        Assert.Equal((byte)102, hw.Duties[1].Cpu);
+        Assert.Equal((byte)102, hw.Duties[1].Gpu1);
+        Assert.Equal((byte)102, hw.Duties[1].Gpu2);
+    }
+
+    [Fact]
+    public void Simulated_hardware_reports_fixed_duty_even_after_max_mode()
+    {
+        var hw = new ClevoControl.Core.Hardware.SimulatedHardware("test");
+        hw.SetFanMode(FanMode.Max);
+        hw.SetFanDuty(153, 153, 153);
+
+        var fans = hw.ReadFans();
+        Assert.Equal(60, fans.Cpu.DutyPercent);
+        Assert.Equal(60, fans.Gpu.DutyPercent);
+    }
+
+    [Fact]
     public void Leftover_override_from_a_crash_is_restored_on_start()
     {
         var hw = new CountingHardware();
@@ -284,46 +291,6 @@ public class FanOverrideTests
         _ = new ClevoControl.Core.Services.FanController(hw, sensors, settings);
         Assert.Equal(["mode:Auto"], hw.Calls);
         Assert.False(settings.OverrideActive);
-    }
-}
-
-public class AppDetectionTests
-{
-    private static ClevoControl.Core.Automation.Detection D(string process, string? path, string title, AutoProfileSettings? s = null) =>
-        ClevoControl.Core.Automation.AppDetector.Classify(new ClevoControl.Core.Automation.ForegroundApp(process, path, title), s ?? new AutoProfileSettings { DetectFullscreenGames = false });
-
-    [Theory]
-    [InlineData("chrome", "Breaking Bad | Netflix - Google Chrome", ClevoControl.Core.Automation.AppCategory.Video)]
-    [InlineData("msedge", "Lofi Girl - YouTube Music - Microsoft Edge", ClevoControl.Core.Automation.AppCategory.Music)]
-    [InlineData("firefox", "Cooking video - YouTube — Mozilla Firefox", ClevoControl.Core.Automation.AppCategory.Video)]
-    [InlineData("chrome", "Gmail - Google Chrome", ClevoControl.Core.Automation.AppCategory.None)]
-    [InlineData("vlc", "movie.mkv - VLC media player", ClevoControl.Core.Automation.AppCategory.Video)]
-    [InlineData("Spotify", "Spotify Premium", ClevoControl.Core.Automation.AppCategory.Music)]
-    [InlineData("cs2", "Counter-Strike 2", ClevoControl.Core.Automation.AppCategory.Game)]
-    [InlineData("ms-teams", "Chat | Microsoft Teams", ClevoControl.Core.Automation.AppCategory.Meeting)]
-    public void Recognises_known_apps(string process, string title, ClevoControl.Core.Automation.AppCategory expected) =>
-        Assert.Equal(expected, D(process, null, title).Category);
-
-    [Fact]
-    public void Minecraft_needs_both_java_and_title()
-    {
-        Assert.Equal(ClevoControl.Core.Automation.AppCategory.Game, D("javaw", null, "Minecraft 1.21").Category);
-        Assert.Equal(ClevoControl.Core.Automation.AppCategory.None, D("javaw", null, "Some Java tool").Category);
-    }
-
-    [Fact]
-    public void Games_in_store_folders_and_unreal_builds_are_detected()
-    {
-        Assert.Equal(ClevoControl.Core.Automation.AppCategory.Game, D("SomeIndieGame", @"D:\SteamLibrary\steamapps\common\Indie\SomeIndieGame.exe", "Indie").Category);
-        Assert.Equal(ClevoControl.Core.Automation.AppCategory.Game, D("Whatever-Win64-Shipping", @"C:\Games\Whatever\Whatever-Win64-Shipping.exe", "Whatever").Category);
-        Assert.Equal(ClevoControl.Core.Automation.AppCategory.None, D("notepad", @"C:\Windows\notepad.exe", "Unbenannt – Editor").Category);
-    }
-
-    [Fact]
-    public void Own_rules_win()
-    {
-        var s = new AutoProfileSettings { DetectFullscreenGames = false, CustomRules = [new AppRule { ProcessName = "notepad", Category = ClevoControl.Core.Automation.AppCategory.Music }] };
-        Assert.Equal(ClevoControl.Core.Automation.AppCategory.Music, D("notepad", null, "x", s).Category);
     }
 }
 
@@ -359,25 +326,6 @@ public class AutostartTests
     public void Parses_run_key_commands(string command, string exe) => Assert.Equal(exe, Autostart.ParseRunCommand(command));
 
     [Fact]
-    public void Parses_desktop_entry_exec()
-    {
-        Assert.Equal("/usr/local/bin/clevocontrol", Autostart.ParseDesktopExec(Autostart.LinuxDesktopEntry("/usr/local/bin/clevocontrol", autostart: true)));
-        Assert.Equal("/opt/cc/clevocontrol", Autostart.ParseDesktopExec("[Desktop Entry]\nExec=/opt/cc/clevocontrol --minimized\n"));
-    }
-
-    [Theory]
-    [InlineData("/home/a/My Apps/clevocontrol")]
-    [InlineData("/home/a/$HOME `x` \"q\" 100%/clevo\\control")]
-    public void Desktop_exec_escapes_special_characters_and_round_trips(string path)
-    {
-        var entry = Autostart.LinuxDesktopEntry(path, autostart: true);
-        var exec = entry.Split('\n').First(l => l.StartsWith("Exec=", StringComparison.Ordinal));
-        Assert.DoesNotContain("$HOME", exec.Replace(@"\$HOME", "")); // $ is escaped
-        Assert.DoesNotContain("100% ", exec);                         // % is doubled
-        Assert.Equal(path, Autostart.ParseDesktopExec(entry));
-    }
-
-    [Fact]
     public void Disabled_task_is_detected()
     {
         var xml = Autostart.TaskXml(@"C:\x\ClevoControl.exe", "S-1-5-21-1");
@@ -391,7 +339,5 @@ public class AutostartTests
     [Theory]
     [InlineData(@"C:\Code\ClevoControl\src\ClevoControl.App\bin\x64\Debug\net9.0-windows\win-x64\ClevoControl.exe", true)]
     [InlineData(@"C:\Users\A\AppData\Local\Programs\ClevoControl\ClevoControl.exe", false)]
-    [InlineData("/home/a/cc/src/ClevoControl.Desktop/bin/Release/net9.0/clevocontrol", true)]
-    [InlineData("/usr/local/bin/clevocontrol", false)]
     public void Development_builds_never_take_over_the_autostart(string path, bool dev) => Assert.Equal(dev, Autostart.IsDevelopmentBuild(path));
 }

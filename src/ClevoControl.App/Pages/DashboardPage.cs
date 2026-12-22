@@ -27,7 +27,7 @@ public sealed class DashboardPage(ControlCenter cc) : AppPage(cc)
         var root = new StackPanel();
         var title = Ui.PageTitle(Loc.T("Startseite", "Home"));
         root.Children.Add(title);
-        // Who set the current state (scene, automation, AC auto-switch, hotkey …), one line under the title.
+        // Show automatic profile changes under the title.
         _statusLine.Margin = new Thickness(0, -14, 0, 16);
         root.Children.Add(_statusLine);
         UpdateStatusLine();
@@ -52,8 +52,6 @@ public sealed class DashboardPage(ControlCenter cc) : AppPage(cc)
         root.Children.Add(tiles);
 
         root.Children.Add(KeyboardCard());
-        _scenesHost.Child = ScenesCard();
-        root.Children.Add(_scenesHost);
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _timer.Tick += (_, _) => Refresh();
@@ -78,38 +76,31 @@ public sealed class DashboardPage(ControlCenter cc) : AppPage(cc)
     // ------------------------------------------------------------------ status line, first run, conflicts
 
     private readonly TextBlock _statusLine = Ui.Text("", 13, sub: true);
-    private readonly Border _scenesHost = new();
 
     private void OnStatusChanged() => Application.Current.Dispatcher.BeginInvoke(() =>
     {
         UpdateStatusLine();
-        _scenesHost.Child = ScenesCard();
         if (_tilePanel is not null) FillTiles();
     });
 
     private void UpdateStatusLine()
     {
         var change = Cc.LastChange;
-        string? text = change is { Source: not (ChangeSource.User or ChangeSource.None) } ? change.Description
-            : Cc.ActiveScene is { } s ? Loc.T($"Szene „{s}“ aktiv", $"Scene “{s}” active")
-            : null;
-        _statusLine.Text = text is null ? "" : (change is { Source: not (ChangeSource.User or ChangeSource.None) } ? $"{text} · {change.Time:HH:mm}" : text);
+        var text = change is { Source: not (ChangeSource.User or ChangeSource.None) } ? $"{change.Description} · {change.Time:HH:mm}" : null;
+        _statusLine.Text = text ?? "";
         _statusLine.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    /// <summary>First start: autostart, close-to-tray and hotkeys in one place, dismissable.</summary>
+    /// <summary>First start: autostart and close-to-tray settings in one place, dismissable.</summary>
     private Border FirstRunCard(StackPanel root)
     {
         var g = Cc.Settings.General;
         var s = new StackPanel();
-        s.Children.Add(SettingsPage.AutostartSwitch(Cc, Loc.T("Mit Windows starten", "Start with Windows"), Loc.T("Empfohlen: eigene Lüfterkurven, Effekte und die Automatik laufen nur, solange die App läuft.",
-            "Recommended: custom fan curves, effects and automation only run while the app is running.")));
+        s.Children.Add(SettingsPage.AutostartSwitch(Cc, Loc.T("Mit Windows starten", "Start with Windows"), Loc.T("Empfohlen: eigene Lüfterkurven laufen nur, solange die App läuft.",
+            "Recommended: custom fan curves only run while the app is running.")));
         s.Children.Add(Ui.Switch(Loc.T("Beim Schließen im Infobereich weiterlaufen", "Keep running in the tray when closed"), g.CloseToTray,
             v => { g.CloseToTray = v; Cc.Store.SaveSoon(); },
             Loc.T("Beenden dann über Rechtsklick auf das Symbol → Beenden.", "Then quit with a right-click on the icon → Exit.")));
-        s.Children.Add(Ui.Switch(Loc.T("Globale Tastenkürzel", "Global hotkeys"), g.SceneHotkeys,
-            v => { g.SceneHotkeys = v; Cc.ApplyGeneral(); },
-            Loc.T("Strg+Alt+Umschalt+1…9: Szenen · +0: Tastaturlicht · +F: Lüfter voll", "Ctrl+Alt+Shift+1…9: scenes · +0: keyboard light · +F: fans full")));
         Border? card = null;
         var done = Ui.Button(Loc.T("Fertig", "Done"), () =>
         {
@@ -165,9 +156,6 @@ public sealed class DashboardPage(ControlCenter cc) : AppPage(cc)
     private sealed record QuickTile(string Id, string Icon, Func<string> Label, Func<bool> IsOn, Action Toggle, Func<bool>? Available = null,
         Func<string>? Sub = null, Action<FrameworkElement>? Open = null);
 
-    /// <summary>Effect that was active before the "screen color" tile switched to Ambient (restored when it is switched off).</summary>
-    private static LightingEffectKind? _beforeAmbient;
-
     private void ProfileMenu(FrameworkElement target)
     {
         var menu = new ContextMenu { PlacementTarget = target, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
@@ -197,32 +185,6 @@ public sealed class DashboardPage(ControlCenter cc) : AppPage(cc)
             new("profile", Icons.Lightning, () => Loc.T("Leistungsprofil", "Performance profile"), () => false, () => { },
                 Sub: () => PowerPage.ProfileName(s.Power.Profile), Open: ProfileMenu),
             new("fanmax", Icons.Max, () => Loc.T("Lüfter voll", "Fans full"), () => s.Fan.Mode == FanMode.Max, () => Cc.ToggleFanBoost()),
-            new("throttle", Icons.Thermometer, () => Loc.T("CPU drosseln", "Throttle CPU"), () => s.Cooling.Mode != CoolingMode.Normal,
-                () => { s.Cooling.Mode = s.Cooling.Mode == CoolingMode.Normal ? CoolingMode.Cool : CoolingMode.Normal; Cc.ApplyCooling(); }),
-            new("ambient", Icons.Monitor, () => Loc.T("Bildschirmfarbe", "Screen color"), () => s.Keyboard.Effect == LightingEffectKind.Ambient,
-                () =>
-                {
-                    if (s.Keyboard.Effect == LightingEffectKind.Ambient)
-                    {
-                        // Back to the effect that was on before (not always "static").
-                        s.Keyboard.Effect = _beforeAmbient is { } prev && prev != LightingEffectKind.Ambient ? prev : LightingEffectKind.Static;
-                        _beforeAmbient = null;
-                    }
-                    else
-                    {
-                        _beforeAmbient = s.Keyboard.Effect;
-                        s.Keyboard.Effect = LightingEffectKind.Ambient;
-                    }
-                    s.Keyboard.Enabled = true;
-                    Cc.ApplyKeyboard();
-                }),
-            new("winkey", Icons.Shield, () => Loc.T("Win-Taste sperren", "Lock Win key"), () => s.General.WinKeyLock,
-                () => { s.General.WinKeyLock = !s.General.WinKeyLock; Cc.ApplyGeneral(); }),
-            new("mute", Icons.Mute, () => Loc.T("Ton aus", "Mute"), () => Cc.Sound.Muted, () => Cc.Sound.Muted = !Cc.Sound.Muted),
-            new("micmute", Icons.Microphone, () => Loc.T("Mikrofon aus", "Mic off"), () => Cc.Sound.MicrophoneMuted,
-                () => Cc.Sound.MicrophoneMuted = !Cc.Sound.MicrophoneMuted, () => Cc.Sound.HasMicrophone),
-            new("keymap", Icons.Keyboard, () => Loc.T("Tastenbelegung", "Key mapping"), () => s.KeyRemap.Enabled,
-                () => { s.KeyRemap.Enabled = !s.KeyRemap.Enabled; Cc.ApplyKeyRemap(); }),
             new("lowhz", Icons.Monitor, () => Loc.T($"{s.Power.BatteryRefreshRate} Hz", $"{s.Power.BatteryRefreshRate} Hz"),
                 () => DisplayService.GetRefreshRate() < DisplayService.GetMaxRefreshRate(),
                 () =>
@@ -230,12 +192,6 @@ public sealed class DashboardPage(ControlCenter cc) : AppPage(cc)
                     var max = DisplayService.GetMaxRefreshRate();
                     DisplayService.SetRefreshRate(DisplayService.GetRefreshRate() < max ? max : s.Power.BatteryRefreshRate);
                 }, () => DisplayService.GetRefreshRates().Count > 1),
-            new("openrgb", Icons.Plug, () => "OpenRGB", () => s.Games.OpenRgbServerEnabled,
-                () => { s.Games.OpenRgbServerEnabled = !s.Games.OpenRgbServerEnabled; Cc.ApplyKeyboard(); }),
-            new("auto", Icons.Sparkle, () => Loc.T("Automatik", "Automation"), () => s.AutoProfiles.Enabled,
-                () => { s.AutoProfiles.Enabled = !s.AutoProfiles.Enabled; Cc.Store.SaveSoon(); }),
-            new("hotkeys", Icons.Keyboard, () => Loc.T("Tastenkürzel", "Hotkeys"), () => s.General.SceneHotkeys,
-                () => { s.General.SceneHotkeys = !s.General.SceneHotkeys; Cc.ApplyGeneral(); }),
         ];
     }
 
@@ -250,26 +206,11 @@ public sealed class DashboardPage(ControlCenter cc) : AppPage(cc)
         s.Children.Add(_editHint);
 
         // Sliders like the Windows 11 quick settings flyout.
-        s.Children.Add(IconSlider(Icons.Volume, Loc.T("Lautstärke", "Volume"), Cc.Sound.Volume ?? 50, v => Cc.Sound.Volume = (int)v));
-        if (DisplayService.GetBrightness() is { } br)
-            s.Children.Add(IconSlider(Icons.Brightness, Loc.T("Bildschirmhelligkeit", "Screen brightness"), br, v => DisplayService.SetBrightness((int)v)));
         s.Children.Add(IconSlider(Icons.Keyboard, Loc.T("Tastaturhelligkeit", "Keyboard brightness"), Cc.Settings.Keyboard.Brightness, v =>
         {
             Cc.Settings.Keyboard.Brightness = (int)v;
             Cc.ApplyKeyboard();
         }));
-
-        var devices = Cc.Sound.GetOutputDevices();
-        if (devices.Count > 1)
-        {
-            var current = devices.FirstOrDefault(d => d.IsDefault)?.Id ?? devices[0].Id;
-            var combo = Ui.Combo(devices.Select(d => (d.Id, d.Name)), current, id =>
-            {
-                if (!SoundService.SetDefaultOutput(id))
-                    MessageBox.Show(Loc.T("Ausgabegerät konnte nicht gewechselt werden.", "Could not switch the output device."), "ClevoControl");
-            }, 300);
-            s.Children.Add(Ui.Row(Loc.T("Ausgabegerät", "Output device"), combo, bottom: 0));
-        }
 
         _editButton = Ui.Button(Loc.T("Bearbeiten", "Edit"), () =>
         {
@@ -384,7 +325,7 @@ public sealed class DashboardPage(ControlCenter cc) : AppPage(cc)
         return g;
     }
 
-    // ------------------------------------------------------------------ sensors, keyboard, scenes
+    // ------------------------------------------------------------------ sensors and keyboard
 
     private Border SensorTile(string title, Color color, Func<SensorSnapshot, double> value, Func<SensorSnapshot, string> detail, string unit)
     {
@@ -430,9 +371,7 @@ public sealed class DashboardPage(ControlCenter cc) : AppPage(cc)
             var c = on ? Cc.Lighting.CurrentColor : RgbColor.Black;
             preview.Background = c.ToBrush();
             glow.Color = c.ToWpf();
-            var effect = Cc.Settings.Keyboard.Effect;
-            // The hex code only means something for a static color.
-            label.Text = !on ? Loc.T("aus", "off") : effect == LightingEffectKind.Static ? $"{LightingPage.EffectName(effect)} · {c.ToHex()}" : LightingPage.EffectName(effect);
+            label.Text = !on ? Loc.T("aus", "off") : c.ToHex();
             label.Foreground = Ui.ContrastText(c);
         });
 
@@ -443,35 +382,12 @@ public sealed class DashboardPage(ControlCenter cc) : AppPage(cc)
             swatches.Children.Add(Ui.Swatch(col, 26, () =>
             {
                 Cc.Settings.Keyboard.Color = col;
-                if (Cc.Settings.Keyboard.Effect is LightingEffectKind.Off) Cc.Settings.Keyboard.Effect = LightingEffectKind.Static;
                 Cc.Settings.Keyboard.Enabled = true;
                 Cc.ApplyKeyboard();
             }));
         }
-        var more = Ui.Button(Loc.T("Alle Effekte", "All effects"), () => Main.Navigate("lighting"), icon: Icons.Color);
+        var more = Ui.Button(Loc.T("Beleuchtung einstellen", "Lighting settings"), () => Main.Navigate("lighting"), icon: Icons.Color);
         return Ui.Card(Ui.Stack(preview, swatches, more), Loc.T("Tastaturbeleuchtung", "Keyboard lighting"), icon: Icons.Color, indent: false);
     }
 
-    private Border ScenesCard()
-    {
-        var scenes = new WrapPanel();
-        var i = 1;
-        foreach (var s in Cc.Settings.Scenes)
-        {
-            var scene = s;
-            var active = string.Equals(Cc.ActiveScene, scene.Name, StringComparison.OrdinalIgnoreCase);
-            var b = Ui.Button(scene.Name, () => { Cc.ApplyScene(scene); Main.Navigate("dashboard"); }, accent: active, icon: ScenesPage.IconGlyph(scene.Icon));
-            if (i <= 9 && Cc.Settings.General.SceneHotkeys)
-            {
-                b.ToolTip = ScenesPage.HotkeyText(i);
-                // Small hotkey number after the name.
-                if (b.Content is StackPanel sp)
-                    sp.Children.Add(new TextBlock { Text = i.ToString(), FontSize = 11, Opacity = 0.65, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
-            }
-            if (active) System.Windows.Automation.AutomationProperties.SetName(b, scene.Name + Loc.T(" (aktiv)", " (active)"));
-            i++;
-            scenes.Children.Add(b);
-        }
-        return Ui.Card(scenes, Loc.T("Szenen", "Scenes"), Loc.T("Ein Klick stellt Licht, Lüfter und Leistung auf einmal um.", "One click switches light, fans and performance at once."), Icons.Star);
-    }
 }

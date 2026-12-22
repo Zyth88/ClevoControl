@@ -8,7 +8,7 @@ namespace ClevoControl.App.Controls;
 /// <c>cols = max(1, floor((width + Gap) / (MinItemWidth + Gap)))</c>. Cells stretch to fill the row,
 /// all cells of a row get the height of the tallest one, and <see cref="Gap"/> is only placed between cells.
 /// Children added here lose their fixed width and margin (e.g. the tile's default 0,0,8,8), so they line up.
-/// Same class as in the Avalonia app (src/ClevoControl.Desktop/Controls/TileGrid.cs).
+/// Shared tile layout and behavior for the Windows desktop UI.
 /// </summary>
 public sealed class TileGrid : Panel
 {

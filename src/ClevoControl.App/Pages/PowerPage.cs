@@ -25,21 +25,18 @@ public sealed class PowerPage(ControlCenter cc) : AppPage(cc)
 
     public static IEnumerable<(PerformanceProfile, string)> ProfileItems() => ProfileOrder.Select(p => (p, ProfileName(p)));
 
-    // Tiles are updated in place after a change (ApplyPower may switch the profile and the Windows power mode).
+    // Tiles are updated in place after a profile change.
     private readonly List<(PerformanceProfile Profile, RadioButton Tile)> _profileTiles = [];
-    private readonly List<(WindowsPowerMode Mode, RadioButton Tile)> _modeTiles = [];
     private bool _syncing;
     private Border? _autoInfo;
 
     public override UIElement Build()
     {
         _profileTiles.Clear();
-        _modeTiles.Clear();
         var root = new StackPanel();
         root.Children.Add(Ui.PageTitle(Loc.T("Leistung", "Performance")));
-        root.Children.Add(Ui.PageSubtitle(Loc.T("Leistungsprofil, Windows-Energiemodus und CPU-Drosselung.", "Performance profile, Windows power mode and CPU throttling.")));
+        root.Children.Add(Ui.PageSubtitle(Loc.T("Leistungsprofil.", "Performance profile.")));
         root.Children.Add(ProfileCard());
-        root.Children.Add(ThrottleCard());
         root.Children.Add(AutoSwitchCard());
         // The AC/battery switch changes the profile in the background: keep the tiles in step.
         Cc.StatusChanged += OnStatusChanged;
@@ -50,15 +47,13 @@ public sealed class PowerPage(ControlCenter cc) : AppPage(cc)
 
     private void OnStatusChanged() => System.Windows.Application.Current?.Dispatcher.BeginInvoke(SyncTiles);
 
-    /// <summary>Selects the tiles that match the current profile and Windows power mode, without running their actions.</summary>
+    /// <summary>Selects the tile matching the current profile, without running its action.</summary>
     private void SyncTiles()
     {
         _syncing = true;
         try
         {
             foreach (var (p, t) in _profileTiles) t.IsChecked = P.Profile == p;
-            if (_modeTiles.Count > 0 && PowerService.GetWindowsPowerMode() is { } mode)
-                foreach (var (m, t) in _modeTiles) t.IsChecked = m == mode;
         }
         finally { _syncing = false; }
     }
@@ -99,67 +94,8 @@ public sealed class PowerPage(ControlCenter cc) : AppPage(cc)
             profiles.Children.Add(tile);
         }
 
-        // Windows power mode lives in the same card: it is either derived from the profile or chosen by hand.
-        var current = PowerService.GetWindowsPowerMode();
-        var win = Ui.TileGrid(200, 8);
-        win.Margin = new Thickness(0, 6, 0, 8);
-        foreach (var (mode, title, icon) in new[]
-                 {
-                     (WindowsPowerMode.BestEfficiency, Loc.T("Beste Energieeffizienz", "Best power efficiency"), Icons.BatterySaver),
-                     // "Balanced" is also a profile name in English: name the Windows mode explicitly.
-                     (WindowsPowerMode.Balanced, Loc.T("Ausbalanciert", "Windows: Balanced"), Icons.Tune),
-                     (WindowsPowerMode.BestPerformance, Loc.T("Beste Leistung", "Best performance"), Icons.Lightning),
-                 })
-        {
-            var m = mode;
-            var tile = Ui.Tile(icon, title, null, current == mode, "winmode", () => { if (!_syncing) PowerService.SetWindowsPowerMode(m); }, 205);
-            _modeTiles.Add((mode, tile));
-            win.Children.Add(tile);
-        }
-        win.IsEnabled = !P.SyncWindowsPowerMode;
-        var hint = Ui.Text(Loc.T("Wird vom Leistungsprofil gesteuert. Schalte „Mitschalten“ aus, um selbst zu wählen.",
-            "Controlled by the performance profile. Turn off “Switch too” to choose yourself."), 12, sub: true, bottom: 4);
-        hint.Visibility = P.SyncWindowsPowerMode ? Visibility.Visible : Visibility.Collapsed;
-
-        var sync = Ui.Switch(Loc.T("Windows-Energiemodus mitschalten", "Switch Windows power mode too"), P.SyncWindowsPowerMode, v =>
-        {
-            P.SyncWindowsPowerMode = v;
-            win.IsEnabled = !v;
-            hint.Visibility = v ? Visibility.Visible : Visibility.Collapsed;
-            Cc.ApplyPower();
-            SyncTiles();
-        }, Loc.T("Stromsparen und Leise → Beste Energieeffizienz · Maximale Leistung → Beste Leistung",
-                 "Power saving and Quiet → best power efficiency · Max performance → best performance"));
-
-        var s = Ui.Stack(_autoInfo, profiles, new Border { Height = 8 }, sync, Ui.Text(Loc.T("Windows-Energiemodus", "Windows power mode"), 13, true, bottom: 2), hint, win);
+        var s = Ui.Stack(_autoInfo, profiles);
         return Ui.Card(s, Loc.T("Leistungsprofil", "Performance profile"), Loc.T("Wie viel Strom CPU und GPU bekommen.", "How much power CPU and GPU get."), Icons.Lightning, indent: false);
-    }
-
-    private Border ThrottleCard()
-    {
-        var c = Cc.Settings.Cooling;
-        var current = CoolingService.Detect();
-        var tiles = Ui.TileGrid(200, 8);
-        foreach (var (mode, icon, title, desc) in new[]
-                 {
-                     (CoolingMode.Normal, Icons.Auto, Loc.T("Normal", "Normal"), Loc.T("Turbo an, volle Leistung", "Turbo on, full power")),
-                     (CoolingMode.Cool, Icons.Thermometer, Loc.T("Kühl", "Cool"), Loc.T("Kein Turbo · meist 10–20 °C kühler, etwas weniger FPS", "No turbo · usually 10–20 °C cooler, slightly lower FPS")),
-                     (CoolingMode.VeryCool, Icons.Moon, Loc.T("Sehr kühl", "Very cool"), Loc.T("Max. 80 % Takt · deutlich weniger Leistung", "Max. 80 % clock · noticeably less performance")),
-                 })
-        {
-            var m = mode;
-            tiles.Children.Add(Ui.Tile(icon, title, desc, current == mode, "throttle", () =>
-            {
-                c.Mode = m;
-                if (!Cc.ApplyCooling())
-                    MessageBox.Show(Loc.T("Windows hat die Änderung abgelehnt (vielleicht verwaltet eine Richtlinie den Energiesparplan).",
-                        "Windows refused the change (a policy may manage the power plan)."), "ClevoControl");
-            }, 280));
-        }
-        return Ui.Card(tiles, Loc.T("Prozessor-Drosselung", "CPU throttling"),
-            Loc.T("Senkt Temperatur und Lüfterlärm, indem Windows den Prozessor-Turbo begrenzt. Kein Treiber nötig, jederzeit umkehrbar – „Normal“ stellt deine ursprünglichen Werte wieder her.",
-                  "Lowers temperature and fan noise by limiting the CPU turbo in Windows. No driver needed, reversible any time – “Normal” restores your original values."),
-            Icons.Thermometer, indent: false);
     }
 
     private Border AutoSwitchCard()

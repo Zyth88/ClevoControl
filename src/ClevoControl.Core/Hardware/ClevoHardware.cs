@@ -1,16 +1,14 @@
-using ClevoControl.Core.Hardware.PerKey;
-
 namespace ClevoControl.Core.Hardware;
 
 /// <summary>
 /// Talks to a Clevo laptop through InsydeDCHU.dll. Command numbers are documented in docs/PROTOCOL.md.
 /// </summary>
-public sealed class ClevoHardware : IClevoHardware
+public sealed class ClevoHardware : IClevoHardware, IDisposable
 {
     // DCHU command ids (same numbering as the ACPI WMBB/_DSM methods).
     internal const int CmdGetFanInfo = 0x0C;       // buffer: fan rpm / duty / temps
     internal const int CmdGetSpecs = 0x0D;         // buffer: hardware capabilities
-    internal const int CmdKeyboardRgb = 0x67;      // 103: keyboard color / brightness / effects
+    internal const int CmdKeyboardRgb = 0x67;      // 103: keyboard color / brightness
     internal const int CmdFanDuty = 0x68;          // 104: direct fan duty (one byte per fan)
     internal const int CmdOption = 0x79;           // 121: option setter, sub-command in the high byte
 
@@ -23,38 +21,31 @@ public sealed class ClevoHardware : IClevoHardware
     internal const uint OptPerformanceProfile = 0x19;
 
     private readonly DchuNative _dchu;
+    private readonly WindowsHidStaticKeyboard? _staticKeyboard;
 
     public ClevoHardware(DchuNative dchu)
     {
         _dchu = dchu;
-        var ecType = DetectKeyboardType();
-        // Per-key colors need the keyboard's own ITE USB controller; the EC only knows the keyboard type.
-        // Strict: per-key only when that controller was found (see WindowsHidPerKey.Classify).
+        KeyboardType = DetectKeyboardType();
         try
         {
-            _perKey = WindowsHidPerKey.TryOpen();
+            _staticKeyboard = WindowsHidStaticKeyboard.TryOpen();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
         {
-            Log.Warn("Per-key: HID detection failed: " + ex.Message);
+            Log.Warn("Keyboard HID detection failed; using the Clevo EC: " + ex.Message);
         }
-        if (_perKey is not null)
+        try
         {
-            Log.Info($"Per-key keyboard: {_perKey.Description} (EC keyboard type {ecType})");
-            KeyboardType = KeyboardType.PerKeyRgb;
+            ChassisLightBar = WindowsHidLightBar.TryOpen();
         }
-        else
+        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
         {
-            if (ecType == KeyboardType.PerKeyRgb)
-                Log.Info("EC reports a per-key keyboard, but no supported per-key controller was found – driving it as one zone.");
-            // Without the controller it can only be driven like a one-zone keyboard (zone 0), as before.
-            KeyboardType = ecType == KeyboardType.PerKeyRgb ? KeyboardType.SingleZoneRgb : ecType;
+            Log.Warn("Rear light bar: HID detection failed: " + ex.Message);
         }
     }
 
-    private readonly WindowsHidPerKey? _perKey;
-
-    public IPerKeyKeyboard? PerKey => _perKey;
+    public IChassisLightBar? ChassisLightBar { get; }
 
     public bool IsReal => true;
 
@@ -72,8 +63,7 @@ public sealed class ClevoHardware : IClevoHardware
                 0x00 => KeyboardType.None,
                 0x01 => KeyboardType.WhiteOnly,
                 0x02 => KeyboardType.ThreeZoneRgb,
-                0x06 => KeyboardType.SingleZoneRgb,
-                0xF3 => KeyboardType.PerKeyRgb,
+                0x06 or 0xF3 => KeyboardType.SingleZoneRgb,
                 _ => KeyboardType.Unknown,
             };
         }
@@ -99,34 +89,25 @@ public sealed class ClevoHardware : IClevoHardware
         return (cpu, gpu, gpu2);
     }
 
-    private RgbColor _lastColor = RgbColor.White;
+    public (int Cpu, int Gpu) ReadFanTemperatures()
+    {
+        var buffer = _dchu.GetBuffer(CmdGetFanInfo);
+        return (buffer[18], buffer[21]);
+    }
 
     public void SetKeyboardColor(RgbColor color)
     {
-        _lastColor = color;
-        if (_perKey is not null)
+        if (_staticKeyboard is { } keyboard)
         {
-            _perKey.SetAll(color);
+            keyboard.SetColor(color);
             return;
         }
-        switch (KeyboardType)
-        {
-            case KeyboardType.ThreeZoneRgb:
-                for (var z = 0; z < 3; z++) SetKeyboardZoneColor(z, color);
-                break;
-            default:
-                SetKeyboardZoneColor(0, color);
-                break;
-        }
+        var zones = KeyboardType == KeyboardType.ThreeZoneRgb ? 3 : 1;
+        for (var zone = 0; zone < zones; zone++) SetKeyboardZoneColor(zone, color);
     }
 
-    public void SetKeyboardZoneColor(int zone, RgbColor c)
+    private void SetKeyboardZoneColor(int zone, RgbColor c)
     {
-        if (_perKey is not null)
-        {
-            _perKey.SetAll(c);
-            return;
-        }
         zone = Math.Clamp(zone, 0, 3);
         // Payload byte order is B, R, G (from most to least significant).
         var arg = KbZoneBase | ((uint)zone << 24) | ((uint)c.B << 16) | ((uint)c.R << 8) | c.G;
@@ -135,35 +116,20 @@ public sealed class ClevoHardware : IClevoHardware
 
     public void SetKeyboardBrightness(byte level)
     {
-        if (_perKey is not null) _perKey.SetBrightness(level);
+        if (_staticKeyboard is { } keyboard) keyboard.SetBrightness(level);
         else _dchu.Set(CmdKeyboardRgb, KbBrightness | level);
     }
 
     public void SetKeyboardPower(bool on)
     {
-        if (_perKey is not null) _perKey.SetPower(on);
+        if (_staticKeyboard is { } keyboard) keyboard.SetPower(on);
         else _dchu.Set(CmdKeyboardRgb, on ? KbOn : KbOff);
     }
 
-    public void SetKeyboardHardwareEffect(HardwareEffect effect)
+    public void Dispose()
     {
-        if (_perKey is not null)
-        {
-            _perKey.SetHardwareEffect(effect, _lastColor);
-            return;
-        }
-        uint arg = effect switch
-        {
-            HardwareEffect.Breathe => 0x1002A000,
-            HardwareEffect.Cycle => 0x33010000,
-            HardwareEffect.Dance => 0x80000000,
-            HardwareEffect.Flash => 0xA0000000,
-            HardwareEffect.RandomColor => 0x70000000,
-            HardwareEffect.Tempo => 0x90000000,
-            HardwareEffect.Wave => 0xB0000000,
-            _ => 0,
-        };
-        _dchu.Set(CmdKeyboardRgb, arg);
+        _staticKeyboard?.Dispose();
+        ChassisLightBar?.Dispose();
     }
 
     public void SetFanMode(FanMode mode)

@@ -27,16 +27,15 @@ public static class Loc
 /// <summary>Segoe Fluent Icons code points used across the app.</summary>
 public static class Icons
 {
-    public const string Home = "", Settings = "", Game = "", Keyboard = "", Color = "",
-        Brightness = "", Lightning = "", Battery = "", BatterySaver = "", Volume = "", Mute = "",
-        Microphone = "", Speaker = "", Star = "", Music = "", Video = "", Power = "",
-        Tune = "", Timer = "", Heart = "", Thermometer = "", Gauge = "", Lamp = "",
-        Bulb = "", Shuffle = "", Pulse = "", Diagnostic = "", Monitor = "", Chip = "",
-        Laptop = "", Swap = "", Bell = "", Layers = "", Frame = "", Fire = "",
-        Chart = "", Puzzle = "", History = "", Info = "", Warning = "", Add = "",
-        Delete = "", Edit = "", Up = "", Refresh = "", OpenExternal = "", Broadcast = "",
-        Circle = "", Sparkle = "", Plug = "", Moon = "", Shield = "", Target = "",
-        Code = "", Save = "", Fan = "", Max = "", Auto = "", Briefcase = "", Brush = "";
+    public const string Home = "", Settings = "", Keyboard = "", Color = "",
+        Brightness = "", Lightning = "", Battery = "", BatterySaver = "",
+        Power = "", Tune = "", Timer = "",
+        Thermometer = "", Gauge = "", Lamp = "", Pulse = "", Diagnostic = "",
+        Monitor = "", Chip = "", Laptop = "", Swap = "", Bell = "", Layers = "",
+        Fire = "", History = "", Info = "", Warning = "", Add = "", Delete = "",
+        Edit = "", Up = "", Refresh = "", OpenExternal = "", Broadcast = "",
+        Circle = "", Sparkle = "", Plug = "", Moon = "", Code = "",
+        Save = "", Fan = "", Max = "", Auto = "", Brush = "";
 }
 
 /// <summary>Helpers to build the pages in code, styled after the Windows 11 Settings app.</summary>
@@ -408,7 +407,7 @@ public static class Ui
     /// Shows an undo strip (message + "Undo" button) in <paramref name="host"/> at <paramref name="index"/>
     /// (-1 = at the end, 0 = at the top). It removes itself after <paramref name="seconds"/>; clicking
     /// "Undo" removes it and calls <paramref name="undo"/>. A previous undo strip in the same host is replaced.
-    /// Use after destructive actions (delete scene, rule, mapping …) instead of a confirmation dialog.
+    /// Use after reversible changes instead of a confirmation dialog.
     /// </summary>
     /// <returns>The strip, e.g. to remove it early.</returns>
     public static Border ShowUndo(Panel host, string message, Action undo, int index = -1, double seconds = 8)

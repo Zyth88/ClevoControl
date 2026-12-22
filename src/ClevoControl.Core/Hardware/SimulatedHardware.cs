@@ -1,5 +1,3 @@
-using ClevoControl.Core.Hardware.PerKey;
-
 namespace ClevoControl.Core.Hardware;
 
 /// <summary>
@@ -14,21 +12,11 @@ public sealed class SimulatedHardware : IClevoHardware
     private (byte Cpu, byte Gpu)? _duty;
     private PerformanceProfile _profile = PerformanceProfile.Entertainment;
 
-    public SimulatedHardware(string reason)
-    {
-        Description = $"Simulation – {reason}";
-        // For UI tests: CC_SIM_KEYBOARD=perkey simulates a per-key keyboard (ITE 8291).
-        if (string.Equals(Environment.GetEnvironmentVariable("CC_SIM_KEYBOARD"), "perkey", StringComparison.OrdinalIgnoreCase))
-            SimulatedPerKey = new SimulatedPerKey();
-    }
+    public SimulatedHardware(string reason) => Description = $"Simulation – {reason}";
 
     public bool IsReal => false;
     public string Description { get; }
-    public KeyboardType KeyboardType => SimulatedPerKey is null ? KeyboardType.SingleZoneRgb : KeyboardType.PerKeyRgb;
-
-    public SimulatedPerKey? SimulatedPerKey { get; init; }
-
-    public IPerKeyKeyboard? PerKey => SimulatedPerKey;
+    public KeyboardType KeyboardType => KeyboardType.SingleZoneRgb;
 
     public RgbColor LastColor { get; private set; } = RgbColor.White;
     public byte LastBrightness { get; private set; } = 255;
@@ -36,12 +24,11 @@ public sealed class SimulatedHardware : IClevoHardware
 
     public (FanReading Cpu, FanReading Gpu, FanReading? Gpu2) ReadFans()
     {
-        _cpuTemp = Math.Clamp(_cpuTemp + (_rng.NextDouble() - 0.5) * 3, 38, 92);
-        _gpuTemp = Math.Clamp(_gpuTemp + (_rng.NextDouble() - 0.5) * 2, 35, 85);
+        UpdateTemperatures();
         int Duty(double t, byte? fixedDuty) => _fanMode switch
         {
-            FanMode.Max => 100,
             _ when fixedDuty is { } d => (int)Math.Round(d * 100 / 255.0),
+            FanMode.Max => 100,
             _ => (int)Math.Clamp((t - 40) * 2, 0, 100),
         };
         var cd = Duty(_cpuTemp, _duty?.Cpu);
@@ -49,27 +36,23 @@ public sealed class SimulatedHardware : IClevoHardware
         return (new FanReading(cd * 52, cd, (int)_cpuTemp), new FanReading(gd * 50, gd, (int)_gpuTemp), null);
     }
 
-    public void SetKeyboardColor(RgbColor color)
+    public (int Cpu, int Gpu) ReadFanTemperatures()
     {
-        LastColor = color;
-        SimulatedPerKey?.SetAll(color);
+        UpdateTemperatures();
+        return ((int)_cpuTemp, (int)_gpuTemp);
     }
 
-    public void SetKeyboardZoneColor(int zone, RgbColor color) => SetKeyboardColor(color);
-
-    public void SetKeyboardBrightness(byte level)
+    private void UpdateTemperatures()
     {
-        LastBrightness = level;
-        SimulatedPerKey?.SetBrightness(level);
+        _cpuTemp = Math.Clamp(_cpuTemp + (_rng.NextDouble() - 0.5) * 3, 38, 92);
+        _gpuTemp = Math.Clamp(_gpuTemp + (_rng.NextDouble() - 0.5) * 2, 35, 85);
     }
 
-    public void SetKeyboardPower(bool on)
-    {
-        KeyboardOn = on;
-        SimulatedPerKey?.SetPower(on);
-    }
+    public void SetKeyboardColor(RgbColor color) => LastColor = color;
 
-    public void SetKeyboardHardwareEffect(HardwareEffect effect) => SimulatedPerKey?.SetHardwareEffect(effect, LastColor);
+    public void SetKeyboardBrightness(byte level) => LastBrightness = level;
+
+    public void SetKeyboardPower(bool on) => KeyboardOn = on;
 
     public void SetFanMode(FanMode mode)
     {

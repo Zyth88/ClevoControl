@@ -14,22 +14,20 @@ if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
         clevoctl – control Clevo laptops from the command line
 
           status                         sensors, keyboard type, profile
-          color <#RRGGBB> [zone]         set keyboard color (zone 0-2 for 3-zone keyboards)
+          color <#RRGGBB>                set one fixed keyboard color
           brightness <0-100>             keyboard brightness
           kb on|off                      keyboard backlight power
-          effect <name>                  hardware effect: breathe, cycle, wave, dance, flash, randomcolor, tempo
           fan auto|max                   fan mode
           fan duty <cpu%> [gpu%]         fixed fan duty (use with care; 'fan auto' to undo)
           profile quiet|powersaving|performance|entertainment
-          cooling status|normal|cool|verycool   turbo / CPU limit (Windows power plan, Linux intel_pstate)
           charge status                  charge limit state (if the model supports it)
           charge <start> <stop> | charge off
           gpu [seconds]                  GPU load (NVIDIA via NVML; Windows also shows integrated GPUs)
           sysinfo                        model, BIOS, EC, drivers (for bug reports)
           dump                           raw EC buffers (for bug reports)
-          detect                         does this laptop have the Clevo interface? (Linux: also driver status)
-          daemon                         run lighting effects, fan curve, profiles and the local API
-                                         from settings.json until stopped (used by the Linux service)
+          detect                         does this laptop have the Clevo interface?
+          daemon                         run static keyboard lighting, fan curve, profiles and AC/battery switching
+                                         from settings.json until stopped
 
         Options: --simulate   use simulated hardware
         """);
@@ -37,7 +35,6 @@ if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
 }
 
 if (args[0].Equals("daemon", StringComparison.OrdinalIgnoreCase)) return Daemon.Run(hw);
-Daemon.IgnoreSleepSignals();
 
 if (!hw.IsReal) Console.Error.WriteLine($"warning: {hw.Description}");
 
@@ -56,20 +53,14 @@ try
             break;
         }
         case "color":
-        {
-            var c = RgbColor.Parse(Arg(1));
-            if (args.Length > 2) hw.SetKeyboardZoneColor(int.Parse(args[2]), c);
-            else hw.SetKeyboardColor(c);
+            if (args.Length != 2) throw new ArgumentException("usage: clevoctl color <#RRGGBB>");
+            hw.SetKeyboardColor(RgbColor.Parse(args[1]));
             break;
-        }
         case "brightness":
             hw.SetKeyboardBrightness((byte)Math.Round(Math.Clamp(double.Parse(Arg(1)), 0, 100) * 2.55));
             break;
         case "kb":
             hw.SetKeyboardPower(Arg(1).Equals("on", StringComparison.OrdinalIgnoreCase));
-            break;
-        case "effect":
-            hw.SetKeyboardHardwareEffect(Enum.Parse<HardwareEffect>(Arg(1), true));
             break;
         case "fan":
             if (Arg(1).Equals("duty", StringComparison.OrdinalIgnoreCase))
@@ -85,28 +76,6 @@ try
         case "profile":
             hw.SetPerformanceProfile(Enum.Parse<PerformanceProfile>(Arg(1), true));
             break;
-        case "cooling":
-        {
-            if (!ClevoControl.Core.Services.CoolingService.IsSupported) { Console.Error.WriteLine("Cooling modes are not available: the CPU driver offers no turbo switch (intel_pstate / cpufreq boost)."); return 1; }
-            var arg = args.Length > 1 ? args[1].ToLowerInvariant() : "status";
-            if (arg != "status")
-            {
-                var mode = Enum.Parse<ClevoControl.Core.Services.CoolingMode>(arg, true);
-                if (!ClevoControl.Core.Services.CoolingService.Apply(mode))
-                {
-                    Console.Error.WriteLine(OperatingSystem.IsWindows() ? "Windows refused the change."
-                        : mode == ClevoControl.Core.Services.CoolingMode.VeryCool && !ClevoControl.Core.Services.CoolingService.CanLimitCpu
-                            ? "The CPU limit is not available: the CPU driver has no max_perf_pct (intel_pstate only). The turbo was switched off – use 'cooling cool'."
-                            : "Not permitted – install the ClevoControl permissions (contrib/linux/install.sh, see docs/LINUX.md) or run with sudo.");
-                    return 1;
-                }
-            }
-            var (boost, max) = ClevoControl.Core.Services.CoolingService.Read();
-            Console.WriteLine(OperatingSystem.IsWindows()
-                ? $"Mode: {ClevoControl.Core.Services.CoolingService.Detect()}  (turbo boost mode {boost}, max processor state {max} %)"
-                : $"Mode: {ClevoControl.Core.Services.CoolingService.Detect()}  (turbo {(boost != 0 ? "on" : "off")}, max performance {max} %)");
-            break;
-        }
         case "charge":
         {
             var info = hw.ReadChargeLimit();
@@ -121,14 +90,13 @@ try
         case "gpu":
         {
             using var nv = new ClevoControl.Core.Monitoring.GpuMonitor();
-            var eng = OperatingSystem.IsWindows() ? new ClevoControl.Core.Monitoring.GpuEngineMonitor() : null;
+            using var eng = new ClevoControl.Core.Monitoring.GpuEngineMonitor();
             var n = args.Length > 1 ? int.Parse(args[1]) : 1;
             for (var i = 0; i < n; i++)
             {
                 Thread.Sleep(1000);
                 if (nv.Sample() is { } s) Console.WriteLine($"{nv.Name}: load {s.LoadPercent:0} %, {s.PowerW:0} W, {s.CoreClockMhz:0} MHz, VRAM {s.VramUsedMb:0}/{s.VramTotalMb:0} MB, P{s.PState}");
                 else if (i == 0) Console.WriteLine("No NVIDIA GPU found (NVML not available).");
-                if (eng is null) continue;
                 foreach (var a in eng.Sample()) Console.WriteLine($"  {a.Name}: engines max {a.LoadPercent:0} %  ({string.Join(", ", a.EngineLoad.Where(e => e.Value >= 1).Select(e => $"{e.Key} {e.Value:0} %"))})");
             }
             break;

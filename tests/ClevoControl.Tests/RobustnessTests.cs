@@ -1,5 +1,3 @@
-using System.Net;
-using System.Net.Sockets;
 using ClevoControl.Core;
 using ClevoControl.Core.Hardware;
 using ClevoControl.Core.Platform;
@@ -8,51 +6,6 @@ using ClevoControl.Core.Settings;
 using Xunit;
 
 namespace ClevoControl.Tests;
-
-public class LocalApiSecurityTests
-{
-    private static int FreePort()
-    {
-        var l = new TcpListener(IPAddress.Loopback, 0);
-        l.Start();
-        var port = ((IPEndPoint)l.LocalEndpoint).Port;
-        l.Stop();
-        return port;
-    }
-
-    [Fact]
-    public void Rejects_browser_and_foreign_host_headers()
-    {
-        static Dictionary<string, string> H(params (string, string)[] h) => h.ToDictionary(x => x.Item1, x => x.Item2, StringComparer.OrdinalIgnoreCase);
-        Assert.Null(MiniHttpServer.RejectReason(H(("Host", "127.0.0.1:3002")), 3002));
-        Assert.Null(MiniHttpServer.RejectReason(H(("Host", "localhost:3002"), ("Content-Type", "application/x-www-form-urlencoded")), 3002));
-        Assert.Null(MiniHttpServer.RejectReason(H(), 3002));
-        Assert.NotNull(MiniHttpServer.RejectReason(H(("Host", "127.0.0.1:3002"), ("Origin", "https://evil.example")), 3002));
-        Assert.NotNull(MiniHttpServer.RejectReason(H(("Host", "127.0.0.1:3002"), ("Origin", "null")), 3002));
-        Assert.NotNull(MiniHttpServer.RejectReason(H(("Host", "127.0.0.1:3002"), ("Sec-Fetch-Site", "cross-site")), 3002));
-        Assert.NotNull(MiniHttpServer.RejectReason(H(("Host", "evil.example:3002")), 3002)); // DNS rebinding
-    }
-
-    [Fact]
-    public async Task Server_refuses_cross_site_posts_but_serves_scripts()
-    {
-        var port = FreePort();
-        var calls = 0;
-        using var server = new MiniHttpServer(port, (_, _, _) => { Interlocked.Increment(ref calls); return (200, "{\"ok\":true}"); }, rejectBrowsers: true);
-        using var http = new HttpClient();
-        var url = $"http://127.0.0.1:{port}/color";
-
-        // Like curl -d: form content type, no Origin.
-        var plain = await http.PostAsync(url, new StringContent("{\"color\":\"#ff0000\"}", System.Text.Encoding.UTF8, "application/x-www-form-urlencoded"));
-        Assert.Equal(HttpStatusCode.OK, plain.StatusCode);
-
-        var fromPage = new HttpRequestMessage(HttpMethod.Post, url) { Content = new StringContent("{\"color\":\"#ff0000\"}") };
-        fromPage.Headers.Add("Origin", "https://evil.example");
-        Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(fromPage)).StatusCode);
-
-        Assert.Equal(1, calls);
-    }
-}
 
 public class PowerAutoSwitchTests
 {
@@ -66,7 +19,6 @@ public class PowerAutoSwitchTests
             AutoSwitch = true,
             ProfileOnAc = PerformanceProfile.Performance,
             ProfileOnBattery = PerformanceProfile.PowerSaving,
-            SyncWindowsPowerMode = false,
             LowRefreshOnBattery = false,
         };
         return (power, s, () => onAc, v => onAc = v);
@@ -92,7 +44,7 @@ public class PowerAutoSwitchTests
         var (power, s, _, setAc) = Create();
         power.CheckPowerSource(s, force: true);
 
-        s.Profile = PerformanceProfile.Quiet; // user, scene or automation
+        s.Profile = PerformanceProfile.Quiet; // user-selected profile
         power.Apply(s);
         Assert.Equal(PerformanceProfile.Quiet, power.ActiveProfile);
         Assert.Equal(PerformanceProfile.Quiet, s.Profile);
@@ -150,33 +102,5 @@ public class SettingsStoreLifetimeTests
         {
             try { Directory.Delete(dir, true); } catch { }
         }
-    }
-}
-
-[Collection("LinuxSysRoot")] // LinuxSys.Root is global state
-public sealed class CpuLimitTests : IDisposable
-{
-    private readonly string _root = Directory.CreateTempSubdirectory("clevo-cpu-").FullName;
-
-    public CpuLimitTests() => LinuxSys.Root = _root;
-
-    public void Dispose()
-    {
-        LinuxSys.Root = "/";
-        try { Directory.Delete(_root, true); } catch { }
-    }
-
-    [Fact]
-    public void Limit_without_max_perf_pct_is_reported_as_not_applied()
-    {
-        // AMD / acpi-cpufreq: only the generic boost switch exists.
-        var boost = Path.Combine(_root, "sys/devices/system/cpu/cpufreq/boost");
-        Directory.CreateDirectory(Path.GetDirectoryName(boost)!);
-        File.WriteAllText(boost, "1");
-
-        Assert.True(LinuxPower.ApplyCpuLimits(false, 100));   // "Cool": turbo off works
-        Assert.Equal("0", File.ReadAllText(boost));
-        Assert.False(LinuxPower.ApplyCpuLimits(false, 80));   // "Very cool": the 80 % limit cannot be applied
-        Assert.True(LinuxPower.ApplyCpuLimits(true, 100));    // "Normal"
     }
 }

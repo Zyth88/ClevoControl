@@ -18,6 +18,7 @@ public sealed class FansPage(ControlCenter cc) : AppPage(cc)
         FanMode.Auto => Loc.T("Automatisch (BIOS)", "Automatic (BIOS)"),
         FanMode.Max => Loc.T("Maximum", "Maximum"),
         FanMode.Custom => Loc.T("Eigene Kurve", "Custom curve"),
+        FanMode.Static => Loc.T("Feste Drehzahl", "Static speed"),
         _ => m.ToString(),
     };
 
@@ -52,9 +53,11 @@ public sealed class FansPage(ControlCenter cc) : AppPage(cc)
             {
                 FanMode.Auto => Loc.T("Das BIOS regelt", "The BIOS decides"),
                 FanMode.Max => Loc.T("Volle Kühlung, laut", "Full cooling, loud"),
-                _ => Loc.T("Deine Kurve unten", "Your curve below"),
+                FanMode.Custom => Loc.T("Deine Kurve unten", "Your curve below"),
+                FanMode.Static => Loc.T("Konstante Geschwindigkeit", "Constant speed"),
+                _ => m.ToString(),
             };
-            var icon = m switch { FanMode.Auto => Icons.Auto, FanMode.Max => Icons.Max, _ => Icons.Edit };
+            var icon = m switch { FanMode.Auto => Icons.Auto, FanMode.Max => Icons.Max, FanMode.Static => Icons.Gauge, _ => Icons.Edit };
             var tile = Ui.Tile(icon, ModeName(m), desc, F.Mode == m, "fanmode", () => { F.Mode = mode; Cc.ApplyFans(); Cc.Store.SaveSoon(); }, 170);
             modeTiles[m] = tile;
             modes.Children.Add(tile);
@@ -66,10 +69,20 @@ public sealed class FansPage(ControlCenter cc) : AppPage(cc)
                 if (v) Cc.InitFanProfiles();
                 Cc.Store.SaveSoon();
             }, Loc.T($"Modus und Kurven gelten dann nur für das aktuelle Profil ({PowerPage.ProfileName(Cc.Settings.Power.Profile)}). Wechselst du das Profil, werden dessen Lüftereinstellungen geladen.",
-                     $"Mode and curves then only apply to the current profile ({PowerPage.ProfileName(Cc.Settings.Power.Profile)}). Switching the profile loads its fan settings.")),
-            Ui.Text(Loc.T("Tastenkürzel „Lüfter voll“: Strg+Alt+Umschalt+F (wenn „Globale Tastenkürzel“ in den Einstellungen an ist).",
-                "Hotkey “fans full”: Ctrl+Alt+Shift+F (when “Global hotkeys” is on in Settings)."), 12, sub: true));
+                     $"Mode and curves then only apply to the current profile ({PowerPage.ProfileName(Cc.Settings.Power.Profile)}). Switching the profile loads its fan settings.")));
         root.Children.Add(Ui.Card(modeStack, Loc.T("Modus", "Mode"), icon: Icons.Gauge, indent: false));
+        var staticSpeed = Ui.Stack(
+            Ui.SliderRow(Loc.T("Feste Lüfterdrehzahl", "Fixed fan speed"), 0, 100, F.StaticDuty, value =>
+            {
+                F.StaticDuty = (int)value;
+                F.Mode = FanMode.Static;
+                modeTiles[FanMode.Static].IsChecked = true;
+                Cc.ApplyFans();
+                Cc.Store.SaveSoon();
+            }, value => $"{value:0} %"),
+            Ui.Text(Loc.T("Hält CPU- und GPU-Lüfter konstant auf diesem Wert.",
+                "Holds CPU and GPU fans at this speed."), 12, sub: true));
+        root.Children.Add(Ui.Card(staticSpeed, Loc.T("Feste Drehzahl", "Static speed"), icon: Icons.Gauge));
         Cc.FanSettingsSwapped += OnSwapped;
 
         // Curves
@@ -96,20 +109,12 @@ public sealed class FansPage(ControlCenter cc) : AppPage(cc)
             Ui.Button(Loc.T("Ausgewogene Kurve", "Balanced curve"), () => SetPreset(FanSettings.DefaultCurve())),
             Ui.Button(Loc.T("Kühle Kurve", "Cool curve"), () => SetPreset([new(35, 35), new(50, 50), new(60, 65), new(70, 80), new(80, 100)])));
         curves.Children.Add(presets);
-        var safety = Ui.InfoBar(Loc.T("Sicherheitsnetz (rot hinterlegt): Ab 70 °C mindestens 35 %, ab 80 °C mindestens 70 %, ab 88 °C immer 100 %. Bei Fehlern und im Standby übernimmt automatisch wieder das BIOS, beim Beenden ebenso – nur „Maximum“ bleibt auf Wunsch an (Einstellungen).",
-                "Safety net (red area): from 70 °C at least 35 %, from 80 °C at least 70 %, from 88 °C always 100 %. On errors and during sleep the BIOS automatically takes over again, on exit too – only “Maximum” can stay on if you choose so (Settings)."));
+        var safety = Ui.InfoBar(Loc.T("Sicherheitsnetz für die eigene Lüfterkurve: Ab 70 °C mindestens 35 %, ab 80 °C mindestens 70 %, ab 88 °C immer 100 %. Bei Fehlern und im Standby übernimmt automatisch wieder das BIOS; beim Beenden bleiben manuelle Modi nur auf Wunsch aktiv (Einstellungen).",
+                "Custom-curve safety floor: from 70 °C at least 35 %, from 80 °C at least 70 %, and from 88 °C always 100%. On errors and during sleep the BIOS takes over; manual modes stay active on exit only if requested (Settings)."));
         curves.Children.Add(safety);
         root.Children.Add(Ui.Card(curves, Loc.T("Eigene Lüfterkurve", "Custom fan curve"),
             Loc.T("Punkte mit der Maus ziehen oder mit Tab/Pfeiltasten auswählen und verschieben (↑↓ Leistung, Strg+←→ Temperatur). Sobald du die Kurve änderst, wird „Eigene Kurve“ aktiv.",
                 "Drag the points, or select them with Tab/arrow keys and move them (↑↓ duty, Ctrl+←→ temperature). As soon as you change the curve, “Custom curve” becomes active."), Icons.Edit, indent: false));
-
-        // Overheat warning
-        var cooling = Cc.Settings.Cooling;
-        var heat = Ui.Stack(
-            Ui.Switch(Loc.T("Hitzewarnung anzeigen", "Show overheat warning"), cooling.OverheatWarning, v => { cooling.OverheatWarning = v; Cc.Store.SaveSoon(); },
-                Loc.T("Meldung im Infobereich, wenn CPU oder GPU zu heiß werden – höchstens alle 5 Minuten.", "Notification in the tray when CPU or GPU get too hot – at most every 5 minutes.")),
-            Ui.SliderRow(Loc.T("Warnen ab", "Warn from"), 75, 105, cooling.OverheatThreshold, v => { cooling.OverheatThreshold = (int)v; Cc.Store.SaveSoon(); }, v => $"{v:0} °C", 1));
-        root.Children.Add(Ui.Card(heat, Loc.T("Hitzewarnung", "Overheat warning"), null, Icons.Warning));
 
         void Refresh()
         {

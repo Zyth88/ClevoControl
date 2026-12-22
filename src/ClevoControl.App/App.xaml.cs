@@ -1,6 +1,4 @@
-using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Interop;
 using ClevoControl.Core;
 using ClevoControl.Core.Hardware;
 using ClevoControl.Core.Settings;
@@ -19,12 +17,8 @@ public partial class App : Application
     private ControlCenter? _cc;
     private MainWindow? _window;
     private Forms.NotifyIcon? _tray;
-    private HwndSource? _hotkeySource;
 
     public static bool IsExiting { get; private set; }
-
-    [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hwnd, int id, uint mods, uint vk);
-    [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hwnd, int id);
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -54,8 +48,6 @@ public partial class App : Application
         _cc = new ControlCenter(hw, store);
         // Keep the autostart on this exe (a new version elsewhere must not keep starting an old one).
         if (!isScreenshotRun && !simulate) System.Threading.Tasks.Task.Run(() => ClevoControl.Core.Services.Autostart.EnsureCurrent(Environment.ProcessPath));
-        _cc.AutoProfiles.Invoke = a => Dispatcher.BeginInvoke(a);
-
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
             Log.Error("Unhandled exception (app terminates)", args.ExceptionObject as Exception);
@@ -78,12 +70,7 @@ public partial class App : Application
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
 
         _window = new MainWindow(_cc);
-        _cc.Overheat += msg => Dispatcher.BeginInvoke(() => _tray?.ShowBalloonTip(5000, Loc.T("ClevoControl: zu heiß", "ClevoControl: too hot"),
-            msg + Loc.T(". Tipp: Lüfter auf Maximum oder „Prozessor-Drosselung“ unter „Leistung“.", ". Tip: fans to maximum or “CPU throttling” under “Performance”."), Forms.ToolTipIcon.Warning));
         CreateTray();
-        _cc.HotkeyHandled += msg => Dispatcher.BeginInvoke(() => _tray?.ShowBalloonTip(1500, "ClevoControl", msg, Forms.ToolTipIcon.None));
-        _cc.HotkeysChanged += () => Dispatcher.BeginInvoke(UpdateHotkeys);
-        UpdateHotkeys();
 
         var shotIndex = Array.IndexOf(e.Args, "--screenshots");
         if (shotIndex >= 0 && shotIndex + 1 < e.Args.Length)
@@ -95,6 +82,7 @@ public partial class App : Application
 
         var minimized = e.Args.Contains("--minimized") && store.Current.General.StartMinimized;
         if (!minimized) _window.Show();
+        _window.UpdateBackgroundSensorPolling();
 
         if (!hw.IsReal && !simulate)
         {
@@ -117,7 +105,7 @@ public partial class App : Application
         _window.Left = 10;
         _window.Top = 10;
         var scroll = (System.Windows.Controls.ScrollViewer)_window.FindName("ContentScroll");
-        foreach (var key in (Environment.GetEnvironmentVariable("CC_SHOTS") ?? "dashboard,lighting,scenes,automation,power,fans,battery,games,keys,monitor,system,settings").Split(','))
+        foreach (var key in (Environment.GetEnvironmentVariable("CC_SHOTS") ?? "dashboard,lighting,power,fans,battery,monitor,system,settings").Split(','))
         {
             _window.Navigate(key);
             await Task.Delay(2200);
@@ -202,16 +190,6 @@ public partial class App : Application
         light.Click += (_, _) => Dispatcher.Invoke(ToggleKeyboard);
         menu.Items.Add(light);
 
-        var scenes = new Forms.ToolStripMenuItem(Loc.T("Szenen", "Scenes"));
-        foreach (var s in _cc.Settings.Scenes)
-        {
-            var scene = s;
-            var item = new Forms.ToolStripMenuItem(scene.Name) { Checked = string.Equals(_cc.ActiveScene, scene.Name, StringComparison.OrdinalIgnoreCase) };
-            item.Click += (_, _) => Dispatcher.Invoke(() => _cc.ApplyScene(scene));
-            scenes.DropDownItems.Add(item);
-        }
-        menu.Items.Add(scenes);
-
         var profiles = new Forms.ToolStripMenuItem(Loc.T("Leistungsprofil", "Performance profile"));
         foreach (var p in Pages.PowerPage.ProfileOrder)
         {
@@ -227,7 +205,12 @@ public partial class App : Application
         {
             var mode = m;
             var item = new Forms.ToolStripMenuItem(Pages.FansPage.ModeName(mode)) { Checked = _cc.Settings.Fan.Mode == mode };
-            item.Click += (_, _) => Dispatcher.Invoke(() => { _cc.Settings.Fan.Mode = mode; _cc.ApplyFans(); });
+            item.Click += (_, _) => Dispatcher.Invoke(() =>
+            {
+                _cc.Settings.Fan.Mode = mode;
+                _cc.ApplyFans();
+                _window?.UpdateBackgroundSensorPolling();
+            });
             fans.DropDownItems.Add(item);
         }
         menu.Items.Add(fans);
@@ -241,59 +224,6 @@ public partial class App : Application
         if (_cc is null) return;
         _cc.Settings.Keyboard.Enabled = !_cc.Settings.Keyboard.Enabled;
         _cc.ApplyKeyboard();
-    }
-
-    // Ctrl+Alt+Shift+1..9 = scenes, Ctrl+Alt+Shift+0 = keyboard light on/off, Ctrl+Alt+Shift+F = fans full.
-    // Plain Ctrl+Alt is NOT used: on German and many other layouts AltGr == Ctrl+Alt (², ³, {, [, ], }).
-    private static readonly (int Id, uint Vk, string Key)[] HotkeyList =
-        [.. Enumerable.Range(0, 10).Select(i => (100 + i, (uint)(0x30 + i), i.ToString())), (120, 0x46u, "F")];
-
-    private readonly List<int> _registeredHotkeys = [];
-
-    /// <summary>
-    /// Registers or unregisters the global hotkeys to match the setting (called at start and whenever it changes).
-    /// Keys another program already owns are reported in a notification.
-    /// </summary>
-    private void UpdateHotkeys()
-    {
-        if (_cc is null) return;
-        var want = _cc.Settings.General.SceneHotkeys && !IsExiting;
-        if (want && _registeredHotkeys.Count == 0)
-        {
-            if (_hotkeySource is null)
-            {
-                var p = new HwndSourceParameters("ClevoControlHotkeys") { Width = 0, Height = 0, ParentWindow = new IntPtr(-3) };
-                _hotkeySource = new HwndSource(p);
-                _hotkeySource.AddHook(HotkeyHook);
-            }
-            const uint mods = 0x0002 | 0x0001 | 0x0004 | 0x4000; // MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT
-            var taken = new List<string>();
-            foreach (var (id, vk, key) in HotkeyList)
-            {
-                if (RegisterHotKey(_hotkeySource.Handle, id, mods, vk)) _registeredHotkeys.Add(id);
-                else taken.Add(key);
-            }
-            if (taken.Count > 0)
-            {
-                Log.Warn("Hotkeys already in use: " + string.Join(", ", taken));
-                _tray?.ShowBalloonTip(5000, "ClevoControl", _cc.HotkeyTakenText(taken), Forms.ToolTipIcon.Warning);
-            }
-        }
-        else if (!want && _registeredHotkeys.Count > 0 && _hotkeySource is not null)
-        {
-            foreach (var id in _registeredHotkeys) UnregisterHotKey(_hotkeySource.Handle, id);
-            _registeredHotkeys.Clear();
-        }
-    }
-
-    private IntPtr HotkeyHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
-    {
-        const int WM_HOTKEY = 0x0312;
-        if (msg != WM_HOTKEY || _cc is null) return IntPtr.Zero;
-        // ControlCenter does the work and raises HotkeyHandled (balloon tip, see OnStartup).
-        _cc.HandleHotkey(wParam.ToInt32() - 100);
-        handled = true;
-        return IntPtr.Zero;
     }
 
     /// <summary>Once: tells the user that closing the window keeps the app running in the tray.</summary>
@@ -310,12 +240,6 @@ public partial class App : Application
     public void ExitApp()
     {
         IsExiting = true;
-        if (_hotkeySource is not null)
-        {
-            foreach (var id in _registeredHotkeys) UnregisterHotKey(_hotkeySource.Handle, id);
-            _registeredHotkeys.Clear();
-            _hotkeySource.Dispose();
-        }
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         if (_tray is not null) { _tray.Visible = false; _tray.Dispose(); }
         _window?.Close();

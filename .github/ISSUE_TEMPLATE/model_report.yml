@@ -23,7 +23,6 @@ body:
       options:
         - Windows 11
         - Windows 10
-        - Linux
     validations:
       required: true
   - type: input
@@ -65,10 +64,4 @@ body:
     id: dump
     attributes:
       label: Output of `clevoctl dump`
-      render: text
-  - type: textarea
-    id: linux
-    attributes:
-      label: Linux only – driver info
-      description: "Output of: `lsmod | grep -E 'clevo|tuxedo'; ls /sys/class/leds; ls -l /dev/tuxedo_io` and how you installed tuxedo-drivers."
       render: text

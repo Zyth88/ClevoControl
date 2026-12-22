@@ -19,33 +19,26 @@ public partial class MainWindow : Window
     {
         _cc = cc;
         InitializeComponent();
+        _cc.SetWindowVisible(false);
         VersionText.Text = "Version " + typeof(MainWindow).Assembly.GetName().Version?.ToString(3) + " · " + Loc.T("KI-generiert, inoffiziell", "AI-generated, unofficial");
 
         _pages = new()
         {
             ["dashboard"] = () => new DashboardPage(cc),
             ["monitor"] = () => new MonitorPage(cc),
-            ["keys"] = () => new KeysPage(cc),
-            ["automation"] = () => new AutomationPage(cc),
             ["system"] = () => new SystemPage(cc),
             ["lighting"] = () => new LightingPage(cc),
-            ["games"] = () => new GamesPage(cc),
             ["fans"] = () => new FansPage(cc),
             ["power"] = () => new PowerPage(cc),
             ["battery"] = () => new BatteryPage(cc),
-            ["scenes"] = () => new ScenesPage(cc),
             ["settings"] = () => new SettingsPage(cc),
         };
 
         AddNav("dashboard", Icons.Home, Loc.T("Startseite", "Home"), true);
         AddNav("lighting", Icons.Color, Loc.T("Beleuchtung", "Lighting"));
-        AddNav("scenes", Icons.Star, Loc.T("Szenen", "Scenes"));
-        AddNav("automation", Icons.Sparkle, Loc.T("Automatik", "Automation"));
         AddNav("power", Icons.Lightning, Loc.T("Leistung", "Performance"));
         AddNav("fans", Icons.Gauge, Loc.T("Lüfter", "Fans"));
         AddNav("battery", Icons.Battery, Loc.T("Akku", "Battery"));
-        AddNav("games", Icons.Game, Loc.T("Spiele & Integrationen", "Games & integrations"));
-        AddNav("keys", Icons.Keyboard, Loc.T("Tastenbelegung", "Key mapping"));
         AddNav("monitor", Icons.Diagnostic, Loc.T("Sensoren", "Sensors"));
         AddSeparator();
         AddNav("system", Icons.Info, Loc.T("Info & Support", "About & support"));
@@ -61,7 +54,29 @@ public partial class MainWindow : Window
             SetKeyboardDot(cc.Lighting.KeyboardIsOn ? c : new RgbColor(40, 40, 40)));
         SetKeyboardDot(cc.Settings.Keyboard.Color);
         Navigate("dashboard");
+        IsVisibleChanged += (_, _) => UpdateBackgroundSensorPolling();
+        StateChanged += (_, _) => UpdateBackgroundSensorPolling();
+        cc.FanSettingsSwapped += OnFanSettingsSwapped;
+        UpdateBackgroundSensorPolling();
     }
+
+    public void UpdateBackgroundSensorPolling()
+    {
+        var visible = IsVisible && WindowState != WindowState.Minimized;
+        _cc.SetWindowVisible(visible);
+        if (!visible && !_pageLeft)
+        {
+            _current?.OnLeave();
+            _pageLeft = true;
+        }
+        else if (visible && _pageLeft && _currentKey is not null)
+        {
+            Navigate(_currentKey);
+            _pageLeft = false;
+        }
+    }
+
+    private void OnFanSettingsSwapped() => Dispatcher.BeginInvoke(UpdateBackgroundSensorPolling);
 
     /// <summary>Keyboard color in the header; the icon is black or white, whichever is readable on it.</summary>
     private void SetKeyboardDot(RgbColor c)
@@ -85,7 +100,6 @@ public partial class MainWindow : Window
     {
         KeyboardType.SingleZoneRgb => Loc.T("RGB, 1 Zone", "RGB, 1 zone"),
         KeyboardType.ThreeZoneRgb => Loc.T("RGB, 3 Zonen", "RGB, 3 zones"),
-        KeyboardType.PerKeyRgb => Loc.T("RGB pro Taste", "per-key RGB"),
         KeyboardType.WhiteOnly => Loc.T("nur weiß", "white only"),
         KeyboardType.None => Loc.T("keine Beleuchtung", "no backlight"),
         _ => Loc.T("unbekannt", "unknown"),
@@ -119,7 +133,7 @@ public partial class MainWindow : Window
     {
         var same = key == _currentKey;
         var offset = ContentScroll.VerticalOffset;
-        _current?.OnLeave();
+        if (!_pageLeft) _current?.OnLeave();
         _current = _pages[key]();
         _currentKey = key;
         PageHost.Content = _current.Build();
@@ -149,10 +163,8 @@ public partial class MainWindow : Window
     protected override void OnActivated(EventArgs e)
     {
         base.OnActivated(e);
-        // The user may have switched the keyboard layout meanwhile (cheap to detect on Windows).
-        Core.Platform.KeyboardLayout.Refresh();
-        if (_pageLeft && _currentKey is not null) { _pageLeft = false; Navigate(_currentKey); }
-        else _current?.OnShow();
+        UpdateBackgroundSensorPolling();
+        _current?.OnShow();
     }
 }
 

@@ -14,7 +14,6 @@ namespace ClevoControl.Core.Services;
 /// it may take 30 s), so ClevoControl seemed not to start at all. A logon task starts right away
 /// (after a short delay for the drivers). The Run key stays as fallback if the task cannot be created.
 /// </para>
-/// <para>Linux: an XDG autostart entry in ~/.config/autostart.</para>
 /// <para>
 /// The entry stores the path of the exe that created it. <see cref="EnsureCurrent"/> moves it to the
 /// running exe, so a new version in another folder does not keep starting an old one.
@@ -31,10 +30,6 @@ public static class Autostart
 
     private static string TaskName => $"ClevoControl Autostart ({Environment.UserName})";
 
-    private static string LinuxEntry =>
-        Path.Combine(Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is { Length: > 0 } x
-            ? x : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config"), "autostart", "clevocontrol.desktop");
-
     public static bool IsEnabled => RegisteredPath() is not null;
 
     /// <summary>
@@ -46,8 +41,6 @@ public static class Autostart
     {
         try
         {
-            if (!OperatingSystem.IsWindows())
-                return File.Exists(LinuxEntry) ? ParseDesktopExec(File.ReadAllText(LinuxEntry)) ?? "" : null;
             if (QueryTask() is { } task) return task.Enabled ? task.Command : null;
             using var k = Registry.CurrentUser.OpenSubKey(RunKey);
             if (k?.GetValue(Name) is not string run) return null;
@@ -67,14 +60,6 @@ public static class Autostart
     /// </summary>
     public static void Set(bool enabled, string exePath)
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            if (!enabled) { File.Delete(LinuxEntry); return; }
-            Directory.CreateDirectory(Path.GetDirectoryName(LinuxEntry)!);
-            File.WriteAllText(LinuxEntry, LinuxDesktopEntry(exePath, autostart: true));
-            return;
-        }
-
         if (!enabled)
         {
             DeleteTask();
@@ -111,7 +96,7 @@ public static class Autostart
         {
             var current = RegisteredPath();
             if (current is null) return;
-            var usesRunKey = OperatingSystem.IsWindows() && QueryTask() is null;
+            var usesRunKey = QueryTask() is null;
             if (!usesRunKey && string.Equals(Path.GetFullPath(current), Path.GetFullPath(exePath), StringComparison.OrdinalIgnoreCase)) return;
             Log.Info($"Autostart pointed to {current}{(usesRunKey ? " (Run key)" : "")} – updating it to {exePath}");
             Set(true, exePath);
@@ -206,44 +191,6 @@ public static class Autostart
         return exe > 0 ? command[..(exe + 4)] : command;
     }
 
-    /// <summary>Exec="/path/clevocontrol" --minimized → /path/clevocontrol (undoes <see cref="QuoteExec"/>).</summary>
-    internal static string? ParseDesktopExec(string entry)
-    {
-        var line = entry.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("Exec=", StringComparison.Ordinal));
-        if (line is null) return null;
-        var exec = line[5..].Trim().Replace(@"\\", @"\"); // the string escape rule applies before the quoting rule
-        if (!exec.StartsWith('"'))
-        {
-            var space = exec.IndexOf(' ');
-            return (space > 0 ? exec[..space] : exec).Replace("%%", "%");
-        }
-        var sb = new StringBuilder();
-        for (var i = 1; i < exec.Length; i++)
-        {
-            var c = exec[i];
-            if (c == '\\' && i + 1 < exec.Length) { sb.Append(exec[++i]); continue; }
-            if (c == '"') break;
-            sb.Append(c);
-        }
-        return sb.ToString().Replace("%%", "%");
-    }
-
-    /// <summary>
-    /// A path as quoted Exec argument (Desktop Entry spec): " ` $ \ get a backslash and % is doubled;
-    /// then every backslash is doubled again, because the string escape rule applies first.
-    /// </summary>
-    internal static string QuoteExec(string path)
-    {
-        var sb = new StringBuilder("\"");
-        foreach (var c in path)
-        {
-            if (c is '"' or '`' or '$' or '\\') sb.Append('\\');
-            if (c == '%') sb.Append('%');
-            sb.Append(c);
-        }
-        return sb.Append('"').ToString().Replace(@"\", @"\\");
-    }
-
     private static (string Command, bool Enabled)? QueryTask()
     {
         var (code, output) = Schtasks("/query", "/tn", TaskName, "/xml");
@@ -310,21 +257,4 @@ public static class Autostart
         return (p.ExitCode, stdout.Result + stderr.Result);
     }
 
-    // ---- Linux ------------------------------------------------------------------------------
-
-    /// <summary>freedesktop .desktop entry for the app (menu entry and autostart).</summary>
-    public static string LinuxDesktopEntry(string exePath, bool autostart) => $"""
-        [Desktop Entry]
-        Type=Application
-        Name=ClevoControl
-        GenericName=Laptop control center
-        Comment=Keyboard lighting, fans and performance profiles for Clevo laptops
-        Exec={QuoteExec(exePath)}{(autostart ? " " + Arguments : "")}
-        Icon=clevocontrol
-        Terminal=false
-        Categories=System;Settings;HardwareSettings;
-        Keywords=Clevo;keyboard;RGB;fan;TUXEDO;XMG;
-        StartupWMClass=ClevoControl
-        {(autostart ? "X-GNOME-Autostart-enabled=true\n" : "")}
-        """;
 }

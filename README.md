@@ -5,10 +5,9 @@
 <h1 align="center">ClevoControl</h1>
 
 <p align="center">
-  A modern, open-source control center for Clevo laptops – keyboard RGB, effects, fans, performance profiles and more.<br>
-  Windows · Linux (experimental)<br>
+  A modern, open-source control center for Clevo laptops – static keyboard RGB, fans, performance profiles and more.<br>
+  Windows x64 desktop<br>
   <a href="#supported-models">Supported models</a> ·
-  <a href="docs/LINUX.md">Linux</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
@@ -27,29 +26,20 @@
 
 | | |
 |---|---|
-| **Keyboard lighting** | Free RGB color (color square, hue, RGB sliders, hex), stepless brightness, favorites, white-balance calibration, auto-off when idle |
-| **20+ effects** | Static, breathing, rainbow, gradient, candle, fire, lava lamp, heartbeat, police, daylight (warm at night), Pomodoro timer, reactive typing, plus the EC's own hardware effects |
-| **Ambient light** | Keyboard follows the colors on your screen while watching movies or series |
-| **Music mode** | Reacts to whatever is playing – bass/mid/treble as RGB, pulse or beat-driven hue |
-| **Status lights** | CPU/GPU temperature, CPU load, battery level, “On Air” (red while an app uses the microphone) |
-| **Games** | Health/mana bar read from the screen for *any* game (no injection, anti-cheat safe), native Counter-Strike 2 Game State Integration (health, flash, fire, bomb) |
-| **Other RGB software** | Built-in **OpenRGB SDK server** → Artemis, Aurora and other OpenRGB clients (and their game plugins) can drive the keyboard |
-| **Fans** | Live RPM/duty/temperatures, auto / max / **custom fan curve** with a hard-coded safety net, fans remembered **per performance profile**, “fans full” hotkey |
-| **Per-key RGB** | On keyboards with a per-key controller (detected automatically, experimental): paint every key, per-key rainbow and gradient waves |
+| **Keyboard lighting** | One fixed RGB color for all keyboard zones, stepless brightness, favorites, white-balance calibration, auto-off when idle |
+| **Rear light bar** | Experimental color, brightness and on/off controls for supported ITE 8291, ITE 8911 X58 and Tongfang/Ionico controllers; separate from keyboard lighting |
+| **Status** | CPU/GPU temperature, CPU load and battery level |
+| **Fans** | Live RPM/duty/temperatures, auto / max / **fixed speed** / custom fan curve with a hard-coded safety net, settings remembered **per performance profile** |
 | **Monitor** | Detailed graphs: load and clock **per CPU core**, NVIDIA GPU load, VRAM, clocks, power draw (NVML), temperature and fan history |
-| **Cooling modes** | Turbo off / CPU limit through the Windows power plan – lowers temperatures **without any driver**, even when the BIOS locks undervolting; overheat notification |
-| **Key mapping** | FlexiKey replacement with a clickable keyboard in your real layout (QWERTZ, QWERTY, AZERTY …, detected automatically): map keys to shortcuts, text or programs, or disable them |
 | **System** | Model, BIOS, EC firmware, drivers – copied for bug reports with one click; overview of Clevo background software, and switching off its autostart in *Settings* |
 | **Battery** | Health, capacity, cycles; **FlexiCharger** charge limit on models that expose it to software (experimental) |
-| **Performance** | Clevo profiles (Quiet, Power saving, Performance, Entertainment), Windows power mode, automatic AC/battery switching, lower refresh rate on battery |
-| **More** | Volume (in quick settings) / mute / mic mute / output device, Windows-key lock, scenes with hotkeys (Ctrl+Alt+Shift+1…9, opt-in), tray menu, autostart, light & dark mode, German & English |
-| **Automation** | Recognises the app in the foreground and switches scenes by itself: **181 known apps** (games, video players, streaming in the browser – Netflix, YouTube, Disney+, Prime Video, Twitch … –, music, meetings) plus **every game** from Steam, Epic, GOG, EA, Ubisoft, Battle.net, Riot and Xbox, Unreal Engine and fullscreen games; restores the previous state afterwards |
-| **Quick settings** | Windows 11 style tiles on the home page (keyboard light, profile, fans full, CPU throttling, screen color, Win key, mute, mic …), configurable, plus volume, screen and keyboard brightness |
-| **Scripting** | Local HTTP API (127.0.0.1 only) and the `clevoctl` command-line tool |
+| **Performance** | Clevo profiles (Quiet, Power saving, Performance, Entertainment), automatic AC/battery switching, lower refresh rate on battery |
+| **More** | Tray menu, autostart, light & dark mode, German & English |
+| **Quick settings** | Windows 11 style tiles on the home page (keyboard light, profile, fans full), configurable, plus keyboard brightness |
+| **Command line** | The `clevoctl` command-line tool for status and basic control |
 
 <p>
   <img src="docs/images/lighting.png" width="49%" alt="Lighting">
-  <img src="docs/images/games.png" width="49%" alt="Games">
   <img src="docs/images/fans.png" width="49%" alt="Fans">
   <img src="docs/images/power.png" width="49%" alt="Performance">
   <img src="docs/images/monitor.png" width="49%" alt="Monitor">
@@ -67,33 +57,21 @@
 
 Without the driver, the app starts in **simulation mode** so you can still look around.
 
-### Linux (experimental)
-
-* x86-64 Linux with the open-source [tuxedo-drivers](https://github.com/tuxedocomputers/tuxedo-drivers) kernel modules
-* The **ClevoControl desktop app** (same pages as on Windows), the `clevoctl` command-line tool and an optional background service
-* X11 and Wayland; a few features depend on the desktop (screen capture, focused-window detection) – see the feature table
-
-See **[docs/LINUX.md](docs/LINUX.md)** for setup, the full feature list and current limitations.
-
 ## Supported models
 
-ClevoControl talks to the embedded controller through **Clevo's own firmware interface** (the ACPI device `CLV0001`,
-used by Clevo's Windows driver and by the Linux `clevo_acpi`/`clevo_wmi` modules). Whether a laptop is supported
-therefore depends on the **board inside**, not on the brand on the lid: Clevo boards are sold by Schenker/XMG,
-TUXEDO, Sager, Eurocom, Origin, PCSpecialist, Nexoc and many others – and the same brands also sell laptops from
-other manufacturers that will **not** work.
+ClevoControl talks to the embedded controller through **Clevo's Windows driver** and its firmware interface (the ACPI device `CLV0001`). Whether a laptop is supported therefore depends on the **board inside**, not on the brand on the lid: Clevo boards are sold by Schenker/XMG, TUXEDO, Sager, Eurocom, Origin, PCSpecialist, Nexoc and many others – and the same brands also sell laptops from other manufacturers that will **not** work.
 
 > [!TIP]
-> **Not sure?** Run `clevoctl detect`. It checks the firmware interfaces (and on Linux the driver) and tells you
-> whether ClevoControl will work. The app shows the same check under *About & support*.
+> **Not sure?** Run `clevoctl detect`. It checks for the Clevo firmware interface and tells you whether
+> ClevoControl will work. The app shows the same check under *About & support*.
 
 ### Reported by users
 
 Models someone actually ran ClevoControl on. ✅ works · ⚠️ partly · ❌ does not work · ❔ not tested yet
 
-| Model (board) | Keyboard | Windows | Linux | Notes |
-|---|---|---|---|---|
-| Clevo N9x0TD_TF (N950TD, N960TF) | 1-zone RGB | ✅ | ❔ | Development machine. Colors, brightness, sensors, fan modes and curve, performance profiles, local API. Hardware effects not fully confirmed yet. FlexiCharger not available via software (BIOS only). |
+| Model (board) | Keyboard | Windows | Notes |
+|---|---|---|---|
+| Clevo N9x0TD_TF (N950TD, N960TF) | 1-zone RGB | ✅ | Development machine. Static color, brightness, sensors, fan modes and curve, performance profiles. FlexiCharger not available via software (BIOS only). |
 
 **Your model is missing?** Please open a
 [model report](https://github.com/Jannik99/ClevoControl/issues/new?template=model_report.yml), even if only
@@ -102,18 +80,17 @@ some things work – that is just as useful. Include the output of `clevoctl det
 ### Expected to work (Clevo boards, not tested yet)
 
 These laptops use Clevo boards with the Clevo interface, so they *should* work – but nobody has confirmed it yet.
-Reports are very welcome. Sources: [notebookcheck](https://www.notebookcheck.net) reviews, Eurocom, and the board quirks in
-[tuxedo-drivers](https://github.com/tuxedocomputers/tuxedo-drivers/blob/main/src/clevo_keyboard.h).
+Reports are very welcome. Sources: [notebookcheck](https://www.notebookcheck.net) reviews and Eurocom.
 
 | Sold as | Clevo board | Notes |
 |---|---|---|
 | XMG Pro 15 (2019) / XMG Pro 17 (2019) | PB51RF-G / PB71RD-G | |
 | XMG Pro 15 (2021, Late 2021) / XMG Pro 17 (2021/22) | PC50DS, PC50HS-D / PC70HS | |
-| XMG Pro 15 E23 | PD50SND-G | keyboard may be per-key RGB (experimental, see below) |
+| XMG Pro 15 E23 | PD50SND-G | |
 | XMG Focus 15 / 17 (2021) | NP50HK / NP70HK | |
 | XMG Apex 15 (2020), Eurocom Nightsky ARX15 | NH57AF1 | |
-| XMG Ultra 17 (2020), Sager NP9670, Origin EON17-X | X170SM-G | keyboard may be per-key RGB (experimental) |
-| XMG Ultra 17 E21, Sager NP9672M, Origin EON-X | X170KM-G | per-key RGB (experimental) |
+| XMG Ultra 17 (2020), Sager NP9670, Origin EON17-X | X170SM-G | |
+| XMG Ultra 17 E21, Sager NP9672M, Origin EON-X | X170KM-G | |
 | Nexoc GH7 | NH77DCQ | |
 | TUXEDO Aura 14/15 Gen3 | NL45PU2 / NL57PU, NL45AU2 / NL57AU | |
 | TUXEDO XP14 | NV4XMB, NV4XME, NV4XMZ | |
@@ -132,14 +109,7 @@ Reports are very welcome. Sources: [notebookcheck](https://www.notebookcheck.net
 
 ### Known limits
 
-* **Per-key RGB keyboards** (ITE 8291 / 829x USB controller, e.g. X170KM-G) are **experimental**: the app detects the controller and then offers a *Per key* effect
-  where you paint each key, plus per-key rainbow and gradient waves. This is built from the tuxedo-drivers and OpenRGB sources
-  but has not been tested on real per-key hardware yet – please report how it works. Without a detected controller nothing changes.
-* **3-zone keyboards** get one color for all zones in the app (the `clevoctl color <hex> <zone>` command can set zones).
-* **Linux on newer CPUs:** the current upstream tuxedo-drivers refuse to load on laptops that are not sold by TUXEDO
-  if the CPU is newer than Intel 12th gen (Alder Lake) or a newer Ryzen generation. Such Clevo laptops need a
-  build of the drivers without this compatibility check – see [docs/LINUX.md](docs/LINUX.md#1-install-the-kernel-driver).
-  Windows is not affected.
+* **Keyboard lighting is intentionally static:** the app sets one selected color uniformly across all keyboard zones. Animation, music-reactive, ambient, hardware-effect, and per-key controls are not included.
 
 ## Install
 
@@ -166,10 +136,6 @@ You can keep your vendor's Control Center (Clevo, Obsidian, XMG, …) installed 
    - Turn the Control Center's autostart back on and start it.
 4. **To remove ClevoControl completely:** delete its folder and `%APPDATA%\ClevoControl`.
 
-### Linux
-
-Download `ClevoControl-<version>-linux-x64.tar.gz` from the [Releases](../../releases) page and follow [docs/LINUX.md](docs/LINUX.md).
-
 ### Build from source
 
 ```powershell
@@ -181,7 +147,6 @@ dotnet test
 dotnet publish src/ClevoControl.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish
 ```
 
-On Linux (or to build the Linux CLI on Windows): `dotnet publish src/ClevoControl.Cli -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -o publish`.
 More in [CONTRIBUTING.md](CONTRIBUTING.md#building).
 
 ## Safety
@@ -197,45 +162,31 @@ More in [CONTRIBUTING.md](CONTRIBUTING.md#building).
 clevoctl status
 clevoctl color #ff8800
 clevoctl brightness 60
-clevoctl effect wave
 clevoctl fan auto
 clevoctl profile quiet
 ```
 
-## Local API
-
-Enable it under *Games & apps*. It only listens on `127.0.0.1` and refuses requests made by web pages (requests with an `Origin` header or a foreign `Host`), so scripts and tools like curl work but websites cannot control it.
-
-```
-curl http://127.0.0.1:3002/status
-curl -X POST http://127.0.0.1:3002/color  -d "{\"color\":\"#ff0000\",\"seconds\":3}"
-curl -X POST http://127.0.0.1:3002/scene  -d "{\"name\":\"Film\"}"
-curl -X POST http://127.0.0.1:3002/effect -d "{\"effect\":\"Spectrum\"}"
-```
-
 ## How it works
 
-On **Windows**, Clevo's driver package installs `InsydeDCHU.dll`, which talks to the embedded controller (EC) through ACPI. ClevoControl loads that DLL at runtime and calls it directly.
-On **Linux**, the open-source tuxedo-drivers modules send the same EC commands; ClevoControl uses their `/dev/tuxedo_io` device and the kernel's LED interface.
-All command numbers and data formats are documented in [docs/PROTOCOL.md](docs/PROTOCOL.md).
+Clevo's Windows driver package installs `InsydeDCHU.dll`, which talks to the embedded controller (EC) through ACPI. ClevoControl loads that DLL at runtime and calls it directly. All command numbers and data formats are documented in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
 ## Not included (on purpose)
 
 * **CPU overclocking / undervolting / power limits** – needs a kernel driver (the driver-free *cooling modes* cover the most common need: lower temperatures). The popular WinRing0 driver has a known vulnerability and is flagged by Microsoft Defender, so it will not be bundled. See [docs/OVERCLOCKING.md](docs/OVERCLOCKING.md).
-* Fake Razer Chroma / Logitech / iCUE SDK DLLs – too invasive. Use the OpenRGB server instead.
+* Fake Razer Chroma / Logitech / iCUE SDK DLLs – too invasive.
 
 ## Contributing
 
 Contributions are very welcome – you don't need to write code to help:
 
 * **Report your model** – [model report](https://github.com/Jannik99/ClevoControl/issues/new?template=model_report.yml) (works / doesn't work, two minutes)
-* **Test on Linux** – the Linux backend has not run on real hardware yet, see [docs/LINUX.md](docs/LINUX.md)
+* **Test on Windows** – hardware reports are especially useful for models other than the development machine
 * **Report bugs** – [bug report](https://github.com/Jannik99/ClevoControl/issues/new?template=bug_report.yml)
-* **Code** – good first areas are the Linux features marked ❌ in [docs/LINUX.md](docs/LINUX.md#what-works), translations and new lighting effects
+* **Code** – good first areas are translations and hardware compatibility
 
 Read **[CONTRIBUTING.md](CONTRIBUTING.md)** for how to build, how the code is organised and the safety rules for EC commands.
 The codebase is AI-generated; reviews and refactorings are appreciated.
 
 ## License
 
-[MIT](LICENSE). This project is not affiliated with Clevo Co. “Clevo” is a trademark of its respective owner. Counter-Strike is a trademark of Valve Corporation. OpenRGB, Artemis and Aurora are independent projects.
+[MIT](LICENSE). This project is not affiliated with Clevo Co. “Clevo” is a trademark of its respective owner.

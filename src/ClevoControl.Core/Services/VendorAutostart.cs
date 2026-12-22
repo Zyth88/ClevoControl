@@ -18,10 +18,6 @@ public enum VendorStartupKind
     ScheduledTask,
     /// <summary>Windows service (start type Automatic vs. Manual).</summary>
     Service,
-    /// <summary>systemd unit (Linux).</summary>
-    SystemdUnit,
-    /// <summary>XDG autostart .desktop entry (Linux).</summary>
-    XdgAutostart,
 }
 
 /// <summary>One autostart entry of other vendor software (Clevo Control Center, TUXEDO Control Center …).</summary>
@@ -29,7 +25,7 @@ public enum VendorStartupKind
 /// <param name="Name">Entry name as the system shows it (Run value name, service display name, task name …).</param>
 /// <param name="Description">What the program is (localised through <see cref="VendorAutostart.Text"/>).</param>
 /// <param name="Enabled">True when it starts automatically.</param>
-/// <param name="NeedsAdmin">Changing it asks for admin rights (UAC / pkexec).</param>
+/// <param name="NeedsAdmin">Changing it asks for admin rights (UAC).</param>
 /// <param name="Warning">Side effect of turning it off, or null.</param>
 public sealed record VendorStartupItem(string Id, string Name, string Description, VendorStartupKind Kind, bool Enabled, bool NeedsAdmin, string? Warning);
 
@@ -44,8 +40,6 @@ public sealed record VendorStartupItem(string Id, string Name, string Descriptio
 /// <item>Scheduled tasks: <c>schtasks /change /disable|/enable</c>, elevated if needed.</item>
 /// <item>Services: start type Automatic ↔ Manual through one elevated <c>sc.exe config</c>. A running
 /// service is not stopped; it just no longer starts with Windows.</item>
-/// <item>Linux: <c>pkexec systemctl enable|disable</c> for tccd; XDG autostart entries are hidden per user
-/// with a <c>Hidden=true</c> override in ~/.config/autostart.</item>
 /// </list>
 /// Kernel drivers (e.g. the ACPI bridge that ClevoControl itself uses through InsydeDCHU.dll) are never listed.
 /// </summary>
@@ -63,7 +57,7 @@ public static class VendorAutostart
     /// <summary>Patterns that identify vendor control software in names, paths and command lines.</summary>
     private static readonly Regex VendorPattern = new(
         @"\bCC30\b|LedKeyboardSetting|Flexikey|\bFnKey|FnhotkeysandOSD|FanSpeedSetting|Fan[ _]Speed[ _]Setting|" +
-        @"HKClipSvc|DCHUService|CCDCHU|CLEVOCO\.|\bClevo|504814C03D814|\btccd\b|tuxedo[-_ ]control[-_ ]center",
+        @"HKClipSvc|DCHUService|CCDCHU|CLEVOCO\.|\bClevo|504814C03D814|tuxedo[-_ ]control[-_ ]center",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>
@@ -116,10 +110,6 @@ public static class VendorAutostart
             return (Text("Clevos Makro- und Tastenbelegungs-Tool.", "Clevo's macro and key remapping tool."), null);
         if (Has(@"FanSpeedSetting|Fan[ _]Speed|504814C03D814"))
             return (Text("Clevos Lüfter-App, überschreibt die Lüftersteuerung.", "Clevo's fan app; overrides the fan control."), null);
-        if (Has(@"tccd"))
-            return (Text("TUXEDO-Control-Center-Dienst: steuert Lüfter, Profile und Tastatur und kämpft mit ClevoControl.",
-                    "TUXEDO Control Center service: controls fans, profiles and keyboard and fights with ClevoControl."),
-                Text("Das TUXEDO Control Center funktioniert ohne diesen Dienst nicht.", "TUXEDO Control Center does not work without this service."));
         if (Has(@"tuxedo"))
             return (Text("TUXEDOs eigene Steuer-App (Infobereich).", "TUXEDO's own control app (tray)."), null);
         if (Has(@"ControlCenter|Control[ _]Center|\bCC30\b"))
@@ -191,96 +181,6 @@ public static class VendorAutostart
         return raw.Trim();
     }
 
-    // ------------------------------------------------------------------ Linux helpers (pure)
-
-    /// <summary>First word of <c>systemctl is-enabled</c>: null when the unit does not exist.</summary>
-    internal static bool? ParseIsEnabled(string? output)
-    {
-        var word = output?.Trim().Split('\n')[0].Trim();
-        return word switch
-        {
-            "enabled" or "enabled-runtime" or "alias" or "static" or "indirect" or "generated" or "transient" => true,
-            "disabled" or "masked" or "masked-runtime" or "linked" or "linked-runtime" => false,
-            _ => null,
-        };
-    }
-
-    /// <summary>A desktop entry does not autostart with Hidden=true or X-GNOME-Autostart-enabled=false.</summary>
-    internal static bool DesktopAutostarts(string content)
-    {
-        foreach (var (key, value) in DesktopEntryKeys(content))
-        {
-            if (key == "Hidden" && value.Equals("true", StringComparison.OrdinalIgnoreCase)) return false;
-            if (key == "X-GNOME-Autostart-enabled" && value.Equals("false", StringComparison.OrdinalIgnoreCase)) return false;
-        }
-        return true;
-    }
-
-    internal static string? DesktopName(string content) =>
-        DesktopEntryKeys(content).Where(k => k.Key == "Name").Select(k => k.Value).FirstOrDefault();
-
-    private static IEnumerable<(string Key, string Value)> DesktopEntryKeys(string content)
-    {
-        var inMain = false;
-        foreach (var raw in content.Split('\n'))
-        {
-            var line = raw.Trim();
-            if (line.StartsWith('[')) { inMain = line == "[Desktop Entry]"; continue; }
-            if (!inMain || line.StartsWith('#')) continue;
-            var eq = line.IndexOf('=');
-            if (eq > 0) yield return (line[..eq].Trim(), line[(eq + 1)..].Trim());
-        }
-    }
-
-    /// <summary>Marker line in overrides we write, so re-enabling can delete the whole file.</summary>
-    internal const string OverrideMarker = "# Written by ClevoControl to turn off this autostart entry. Delete this file to turn it on again.";
-
-    /// <summary>Per-user override for a system-wide autostart entry (same file name in ~/.config/autostart).</summary>
-    internal static string DesktopOverride(string name) => $"[Desktop Entry]\n{OverrideMarker}\nType=Application\nName={name}\nHidden=true\n";
-
-    /// <summary>True when the file is one of our pure overrides (safe to delete).</summary>
-    internal static bool IsOurOverride(string content) => content.Contains(OverrideMarker, StringComparison.Ordinal);
-
-    /// <summary>
-    /// Edits a user-owned entry in place: off adds Hidden=true, on removes Hidden=true and
-    /// X-GNOME-Autostart-enabled=false from the [Desktop Entry] group. Other lines are kept.
-    /// </summary>
-    internal static string DesktopSetAutostart(string content, bool enabled)
-    {
-        var nl = content.Contains("\r\n") ? "\r\n" : "\n";
-        var lines = content.Replace("\r\n", "\n").Split('\n').ToList();
-        var inMain = false;
-        var mainEnd = -1;
-        for (var i = 0; i < lines.Count; i++)
-        {
-            var line = lines[i].Trim();
-            if (line.StartsWith('['))
-            {
-                if (inMain && mainEnd < 0) mainEnd = i;
-                inMain = line == "[Desktop Entry]";
-                continue;
-            }
-            if (!inMain) continue;
-            var eq = line.IndexOf('=');
-            if (eq <= 0) continue;
-            var key = line[..eq].Trim();
-            if (key == "Hidden" || (key == "X-GNOME-Autostart-enabled" && enabled))
-            {
-                lines.RemoveAt(i);
-                i--;
-            }
-        }
-        if (!enabled)
-        {
-            if (inMain && mainEnd < 0) mainEnd = lines.Count;
-            if (mainEnd < 0) { lines.Insert(0, "[Desktop Entry]"); mainEnd = 1; }
-            // Insert before trailing blank lines of the group.
-            while (mainEnd > 1 && lines[mainEnd - 1].Trim().Length == 0) mainEnd--;
-            lines.Insert(mainEnd, "Hidden=true");
-        }
-        return string.Join(nl, lines);
-    }
-
     /// <summary>"Service · needs admin rights" – the kind line the settings page shows under the description.</summary>
     public static string KindLabel(VendorStartupItem item)
     {
@@ -291,8 +191,6 @@ public static class VendorAutostart
             VendorStartupKind.PackageTask => Text("App-Starttask", "App startup task"),
             VendorStartupKind.ScheduledTask => Text("Geplante Aufgabe", "Scheduled task"),
             VendorStartupKind.Service => Text("Dienst", "Service"),
-            VendorStartupKind.SystemdUnit => Text("systemd-Dienst", "systemd service"),
-            VendorStartupKind.XdgAutostart => Text("Autostart-Eintrag", "Autostart entry"),
             _ => "",
         };
         return item.NeedsAdmin ? kind + " · " + Text("braucht Adminrechte", "needs admin rights") : kind;
@@ -309,19 +207,11 @@ public static class VendorAutostart
             try { a(); }
             catch (Exception ex) { Log.Warn($"VendorAutostart: {what}: {ex.Message}"); }
         }
-        if (OperatingSystem.IsWindows())
-        {
-            Try("Run keys", () => DiscoverRun(list));
-            Try("Startup folders", () => DiscoverStartupFolders(list));
-            Try("package tasks", () => DiscoverPackageTasks(list));
-            Try("scheduled tasks", () => DiscoverScheduledTasks(list));
-            Try("services", () => DiscoverServices(list));
-        }
-        else if (OperatingSystem.IsLinux())
-        {
-            Try("systemd", () => DiscoverSystemd(list));
-            Try("XDG autostart", () => DiscoverXdg(list));
-        }
+        Try("Run keys", () => DiscoverRun(list));
+        Try("Startup folders", () => DiscoverStartupFolders(list));
+        Try("package tasks", () => DiscoverPackageTasks(list));
+        Try("scheduled tasks", () => DiscoverScheduledTasks(list));
+        Try("services", () => DiscoverServices(list));
         return list;
     }
 
@@ -456,58 +346,9 @@ public static class VendorAutostart
         }
     }
 
-    // ---- Linux
-
-    private static readonly string[] SystemdUnits = ["tccd.service", "tccd-sleep.service"];
-
-    private static void DiscoverSystemd(List<VendorStartupItem> list)
-    {
-        foreach (var unit in SystemdUnits)
-        {
-            var (_, output) = RunCapture("systemctl", ["is-enabled", unit], 3000);
-            if (ParseIsEnabled(output) is not { } enabled) continue;
-            var (desc, warn) = Describe(unit);
-            if (unit.StartsWith("tccd-sleep", StringComparison.Ordinal))
-                (desc, warn) = (Text("Hilfsdienst des TUXEDO Control Centers für Standby und Aufwachen.", "TUXEDO Control Center helper for suspend and resume."), null);
-            list.Add(new VendorStartupItem($"systemd|{unit}", unit, desc, VendorStartupKind.SystemdUnit, enabled, true, warn));
-        }
-    }
-
-    private static string UserAutostartDir =>
-        Path.Combine(Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is { Length: > 0 } x
-            ? x : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config"), "autostart");
-
-    private static IEnumerable<string> SystemAutostartDirs()
-    {
-        var dirs = Environment.GetEnvironmentVariable("XDG_CONFIG_DIRS") is { Length: > 0 } d ? d.Split(':') : ["/etc/xdg"];
-        return dirs.Where(x => x.Length > 0).Select(x => Path.Combine(x, "autostart"));
-    }
-
-    private static void DiscoverXdg(List<VendorStartupItem> list)
-    {
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var user = UserAutostartDir;
-        foreach (var dir in new[] { user }.Concat(SystemAutostartDirs()))
-        {
-            if (!Directory.Exists(dir)) continue;
-            foreach (var file in Directory.GetFiles(dir, "*.desktop"))
-            {
-                var fileName = Path.GetFileName(file);
-                if (!seen.Add(fileName)) continue; // a user file overrides system files with the same name
-                var content = File.ReadAllText(file);
-                var systemFile = dir == user ? SystemAutostartDirs().Select(d => Path.Combine(d, fileName)).FirstOrDefault(File.Exists) : file;
-                var reference = IsOurOverride(content) && systemFile is not null ? File.ReadAllText(systemFile) : content;
-                if (!IsVendor(fileName, DesktopName(reference), reference)) continue;
-                var (desc, warn) = Describe(fileName, reference);
-                list.Add(new VendorStartupItem($"xdg|{fileName}", DesktopName(reference) ?? fileName, desc, VendorStartupKind.XdgAutostart,
-                    DesktopAutostarts(content), false, warn));
-            }
-        }
-    }
-
     // ------------------------------------------------------------------ switching
 
-    /// <summary>Turns the autostart of an entry on or off. May show a UAC / pkexec prompt; call it off the UI thread.</summary>
+    /// <summary>Turns the autostart of an entry on or off. May show a UAC prompt; call it off the UI thread.</summary>
     public static bool SetEnabled(VendorStartupItem item, bool enabled, out string? error)
     {
         error = null;
@@ -516,9 +357,9 @@ public static class VendorAutostart
             var parts = item.Id.Split('|');
             switch (parts[0])
             {
-                case "run" or "folder" when OperatingSystem.IsWindows():
+                case "run" or "folder":
                     return SetApproved(parts[1], parts[2], string.Join('|', parts[3..]), enabled, out error);
-                case "pkg" when OperatingSystem.IsWindows():
+                case "pkg":
                     {
                         using var k = Registry.CurrentUser.OpenSubKey($@"{SystemAppData}\{parts[1]}\{parts[2]}", writable: true)
                             ?? throw new InvalidOperationException("Startup task not found.");
@@ -526,7 +367,7 @@ public static class VendorAutostart
                         if (enabled) k.SetValue("UserEnabledStartupOnce", 1, RegistryValueKind.DWord);
                         return true;
                     }
-                case "task" when OperatingSystem.IsWindows():
+                case "task":
                     {
                         string[] args = ["/change", "/tn", parts[1], enabled ? "/enable" : "/disable"];
                         var (code, output) = RunCapture("schtasks.exe", args, 15000);
@@ -535,7 +376,7 @@ public static class VendorAutostart
                         Log.Info($"VendorAutostart: schtasks without admin failed ({output.Trim()}), asking for admin rights");
                         return RunElevated("schtasks.exe", $"/change /tn \"{parts[1]}\" {(enabled ? "/enable" : "/disable")}", out error);
                     }
-                case "svc" when OperatingSystem.IsWindows():
+                case "svc":
                     {
                         var start = "demand";
                         if (enabled)
@@ -545,15 +386,6 @@ public static class VendorAutostart
                         }
                         return RunElevated("sc.exe", $"config \"{parts[1]}\" start= {start}", out error);
                     }
-                case "systemd" when OperatingSystem.IsLinux():
-                    {
-                        var (code, output) = RunCapture("pkexec", ["systemctl", enabled ? "enable" : "disable", parts[1]], 120000);
-                        if (code == 0) return true;
-                        error = code is 126 or 127 ? "Cancelled." : output.Trim();
-                        return false;
-                    }
-                case "xdg" when OperatingSystem.IsLinux():
-                    return SetXdg(parts[1], enabled, out error);
                 default:
                     error = "Not supported on this system.";
                     return false;
@@ -591,29 +423,6 @@ public static class VendorAutostart
         }
     }
 
-    private static bool SetXdg(string fileName, bool enabled, out string? error)
-    {
-        error = null;
-        var userFile = Path.Combine(UserAutostartDir, fileName);
-        var systemFile = SystemAutostartDirs().Select(d => Path.Combine(d, fileName)).FirstOrDefault(File.Exists);
-        if (File.Exists(userFile))
-        {
-            var content = File.ReadAllText(userFile);
-            if (IsOurOverride(content))
-            {
-                if (enabled) File.Delete(userFile);
-                return true;
-            }
-            File.WriteAllText(userFile, DesktopSetAutostart(content, enabled));
-            return true;
-        }
-        if (enabled) return true; // nothing overrides the system entry
-        if (systemFile is null) { error = "Autostart entry not found."; return false; }
-        Directory.CreateDirectory(UserAutostartDir);
-        File.WriteAllText(userFile, DesktopOverride(DesktopName(File.ReadAllText(systemFile)) ?? fileName));
-        return true;
-    }
-
     // ------------------------------------------------------------------ running apps
 
     /// <summary>Processes of vendor control apps that override fans or light while they run.</summary>
@@ -622,7 +431,6 @@ public static class VendorAutostart
     /// <summary>Names of running vendor control apps (Windows: Control Center 3.0, LED keyboard settings).</summary>
     public static IReadOnlyList<string> RunningControlApps()
     {
-        if (!OperatingSystem.IsWindows()) return [];
         var running = new List<string>();
         foreach (var name in ConflictingProcesses)
         {
@@ -659,7 +467,6 @@ public static class VendorAutostart
                 RedirectStandardError = true,
             };
             foreach (var a in args) psi.ArgumentList.Add(a);
-            if (!OperatingSystem.IsWindows()) psi.Environment["LC_ALL"] = "C";
             using var p = Process.Start(psi)!;
             var stdout = p.StandardOutput.ReadToEndAsync();
             var stderr = p.StandardError.ReadToEndAsync();

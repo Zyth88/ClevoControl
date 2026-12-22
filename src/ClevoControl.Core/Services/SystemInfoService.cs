@@ -15,7 +15,7 @@ public static class SystemInfoService
 {
     public static List<InfoItem> Collect(IClevoHardware hw)
     {
-        var list = OperatingSystem.IsWindows() ? CollectWindows() : CollectLinux();
+        var list = CollectWindows();
         list.Add(new("Keyboard type", hw.KeyboardType.ToString()));
         list.Add(new("Driver", hw.Description));
         var support = Platform.SupportCheck.Run(hw);
@@ -27,31 +27,6 @@ public static class SystemInfoService
             list.Add(new("EC fan 0x0C", Convert.ToHexString(hw.ReadFanBuffer().AsSpan(0, 32))));
         }
         catch { }
-        return list;
-    }
-
-    private static List<InfoItem> CollectLinux()
-    {
-        var list = new List<InfoItem>();
-        static string D(string name) => Platform.LinuxSys.Dmi(name) ?? "";
-        list.Add(new("Model", D("product_name")));
-        list.Add(new("System manufacturer", D("sys_vendor")));
-        list.Add(new("Mainboard", $"{D("board_vendor")} {D("board_name")}".Trim()));
-        list.Add(new("BIOS", $"{D("bios_version")} ({D("bios_vendor")})"));
-        if (D("bios_date") is { Length: > 0 } date) list.Add(new("BIOS date", date));
-        if (D("ec_firmware_release") is { Length: > 0 } ec) list.Add(new("EC firmware", ec));
-        if (Platform.LinuxSys.ReadText("proc/cpuinfo") is { } cpu &&
-            cpu.Split('\n').FirstOrDefault(l => l.StartsWith("model name", StringComparison.Ordinal)) is { } cpuLine)
-            list.Add(new("CPU", cpuLine.Split(':', 2)[1].Trim()));
-        var (_, ramGb) = Platform.SystemStatus.Memory();
-        if (ramGb > 0) list.Add(new("RAM", $"{ramGb:0.0} GB"));
-        var os = Platform.LinuxSys.ReadText("etc/os-release")?.Split('\n')
-            .FirstOrDefault(l => l.StartsWith("PRETTY_NAME=", StringComparison.Ordinal))?[12..].Trim('"');
-        list.Add(new("Linux", $"{os ?? "?"}, kernel {Platform.LinuxSys.ReadText("proc/sys/kernel/osrelease") ?? "?"}"));
-        list.Add(new("tuxedo-drivers", Platform.LinuxSys.ReadText("sys/module/tuxedo_io/version")
-            ?? (Directory.Exists(Platform.LinuxSys.P("sys/module/tuxedo_io")) ? "loaded" : "not loaded")));
-        foreach (var m in new[] { "clevo_acpi", "clevo_wmi", "tuxedo_keyboard" })
-            if (Directory.Exists(Platform.LinuxSys.P("sys/module/" + m))) list.Add(new("Module", m));
         return list;
     }
 
@@ -109,20 +84,8 @@ public static class SystemInfoService
         ("HotKey Clipboard Service", "Clevo clipboard helper service.", null, "HKClipSvc"),
     ];
 
-    private static readonly (string Name, string Description, string Process)[] KnownLinux =
-    [
-        ("TUXEDO Control Center service", "tccd also controls fans, profiles and the keyboard and will fight with ClevoControl. Disable it: sudo systemctl disable --now tccd tccd-sleep", "tccd"),
-        ("TUXEDO Control Center", "TUXEDO's own app (needs tccd).", "tuxedo-control-center"),
-        ("ClevoControl service", "clevoctl daemon (systemd user service). The desktop app stops it while it runs.", "clevoctl"),
-    ];
-
     public static List<ClevoComponent> ClevoComponents()
     {
-        if (OperatingSystem.IsLinux())
-        {
-            var running = Platform.LinuxProcesses.AllNames();
-            return KnownLinux.Select(k => new ClevoComponent(k.Name, k.Description, k.Process, null, running.Contains(k.Process), null)).ToList();
-        }
         var list = new List<ClevoComponent>();
         foreach (var (name, desc, process, service) in Known)
         {

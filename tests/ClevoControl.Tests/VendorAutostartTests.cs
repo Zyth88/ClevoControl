@@ -13,8 +13,6 @@ public class VendorAutostartTests
     [InlineData("OBSIDIAN Control Center")]
     [InlineData("LedKeyboardSetting.exe")]
     [InlineData("FnKey.exe")]
-    [InlineData("/usr/bin/tccd")]
-    [InlineData("tuxedo-control-center-tray.desktop")]
     public void Matches_vendor_software(string text) => Assert.True(VendorAutostart.IsVendor(text));
 
     [Theory]
@@ -26,13 +24,6 @@ public class VendorAutostartTests
     [InlineData("deadbeefcc30aa")] // no word boundary: part of a hash
     [InlineData("")]
     public void Ignores_other_software(string text) => Assert.False(VendorAutostart.IsVendor(text));
-
-    [Fact]
-    public void Own_entry_is_never_vendor_even_with_vendor_words()
-    {
-        // ClevoControl's own .desktop file mentions TUXEDO in its keywords.
-        Assert.False(VendorAutostart.IsVendor("clevocontrol.desktop", "[Desktop Entry]\nName=ClevoControl\nKeywords=Clevo;TUXEDO;"));
-    }
 
     [Fact]
     public void Hotkey_service_gets_a_warning()
@@ -103,51 +94,4 @@ public class VendorAutostartTests
     [InlineData("@oem1.inf,%X%", "Fallback")]
     public void Service_display_names(string? raw, string expected) => Assert.Equal(expected, VendorAutostart.ServiceDisplayName(raw, "Fallback"));
 
-    [Theory]
-    [InlineData("enabled\n", true)]
-    [InlineData("static", true)]
-    [InlineData("disabled\n", false)]
-    [InlineData("masked", false)]
-    [InlineData("", null)]
-    [InlineData(null, null)]
-    [InlineData("not-found", null)]
-    public void Parses_systemctl_is_enabled(string? output, bool? expected) => Assert.Equal(expected, VendorAutostart.ParseIsEnabled(output));
-
-    private const string TccEntry = "[Desktop Entry]\nType=Application\nName=TUXEDO Control Center Tray\nExec=tuxedo-control-center --tray\nX-GNOME-Autostart-enabled=true\n\n[Desktop Action New]\nHidden=false\n";
-
-    [Fact]
-    public void Desktop_entry_autostart_state()
-    {
-        Assert.True(VendorAutostart.DesktopAutostarts(TccEntry));
-        Assert.False(VendorAutostart.DesktopAutostarts("[Desktop Entry]\nHidden=true\n"));
-        Assert.False(VendorAutostart.DesktopAutostarts("[Desktop Entry]\nX-GNOME-Autostart-enabled=false\n"));
-        // Keys outside [Desktop Entry] do not count.
-        Assert.True(VendorAutostart.DesktopAutostarts("[Desktop Entry]\nName=x\n[Other]\nHidden=true\n"));
-        Assert.Equal("TUXEDO Control Center Tray", VendorAutostart.DesktopName(TccEntry));
-    }
-
-    [Fact]
-    public void Desktop_entry_edit_round_trip()
-    {
-        var off = VendorAutostart.DesktopSetAutostart(TccEntry, false);
-        Assert.False(VendorAutostart.DesktopAutostarts(off));
-        Assert.Contains("Hidden=false", off); // the action group is untouched
-        Assert.True(off.IndexOf("Hidden=true", StringComparison.Ordinal) < off.IndexOf("[Desktop Action New]", StringComparison.Ordinal));
-        var on = VendorAutostart.DesktopSetAutostart(off, true);
-        Assert.True(VendorAutostart.DesktopAutostarts(on));
-        Assert.DoesNotContain("Hidden=true", on);
-        Assert.Contains("Exec=tuxedo-control-center --tray", on);
-
-        var gnomeOff = VendorAutostart.DesktopSetAutostart("[Desktop Entry]\nName=x\nX-GNOME-Autostart-enabled=false", true);
-        Assert.True(VendorAutostart.DesktopAutostarts(gnomeOff));
-    }
-
-    [Fact]
-    public void Override_is_recognised_and_hides_the_entry()
-    {
-        var o = VendorAutostart.DesktopOverride("TUXEDO Control Center Tray");
-        Assert.True(VendorAutostart.IsOurOverride(o));
-        Assert.False(VendorAutostart.DesktopAutostarts(o));
-        Assert.False(VendorAutostart.IsOurOverride(TccEntry));
-    }
 }

@@ -21,16 +21,12 @@ public sealed class SettingsPage(ControlCenter cc) : AppPage(cc)
         s.Children.Add(AutostartSwitch(Cc, Loc.T("Mit Windows starten", "Start with Windows")));
         s.Children.Add(Ui.Switch(Loc.T("Beim Autostart minimiert starten", "Start minimized on autostart"), g.StartMinimized, v => { g.StartMinimized = v; Cc.Store.SaveSoon(); }));
         s.Children.Add(Ui.Switch(Loc.T("Beim Schließen im Infobereich weiterlaufen", "Keep running in the tray when closed"), g.CloseToTray, v => { g.CloseToTray = v; Cc.Store.SaveSoon(); },
-            Loc.T("Effekte, Lüfterkurve und Automatik laufen nur, solange die App läuft.", "Effects, fan curve and automation only run while the app is running.")));
-        s.Children.Add(Ui.Switch(Loc.T("Globale Tastenkürzel", "Global hotkeys"), g.SceneHotkeys, v => { g.SceneHotkeys = v; Cc.Store.SaveSoon(); },
-            Loc.T("Strg+Alt+Umschalt+1…9: Szenen · +0: Tastaturlicht · +F: Lüfter voll. Wirkt sofort.",
-                "Ctrl+Alt+Shift+1…9: scenes · +0: keyboard light · +F: fans full. Takes effect immediately.")));
-        // RestoreAutoFanOnExit only matters for "Maximum": a custom curve is always handed back to the BIOS on exit
-        // (ControlCenter.Dispose). The toggle shows the inverted value.
-        s.Children.Add(Ui.Switch(Loc.T("Lüfter auf Maximum lassen, wenn die App beendet wird", "Keep fans at maximum when the app exits"), !g.RestoreAutoFanOnExit,
+            Loc.T("Eigene Lüfterkurven laufen nur, solange die App läuft.", "Custom fan curves only run while the app is running.")));
+        // The toggle shows the inverted restore value. Software curves are always restored on exit.
+        s.Children.Add(Ui.Switch(Loc.T("Manuelle Lüfterdrehzahl beim Beenden beibehalten", "Keep manual fan speed when the app exits"), !g.RestoreAutoFanOnExit,
             v => { g.RestoreAutoFanOnExit = !v; Cc.Store.SaveSoon(); },
-            Loc.T("Sonst übernimmt beim Beenden das BIOS. Eine eigene Kurve wird immer ans BIOS zurückgegeben.",
-                "Otherwise the BIOS takes over on exit. A custom curve is always handed back to the BIOS.")));
+            Loc.T("Gilt für Maximum und feste Drehzahl. Eigene Lüfterkurven werden beim Beenden immer ans BIOS zurückgegeben.",
+                "Applies to maximum and static speed. Custom fan curves are always handed back to the BIOS on exit.")));
         s.Children.Add(Ui.Row(Loc.T("Sprache", "Language"), Ui.Combo(new[] { ("auto", Loc.T("Automatisch", "Automatic")), ("de", "Deutsch"), ("en", "English") }, g.Language,
             l =>
             {
