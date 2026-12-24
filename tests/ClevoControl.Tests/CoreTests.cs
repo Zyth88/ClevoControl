@@ -1,4 +1,5 @@
 using ClevoControl.Core;
+using ClevoControl.Core.Hardware;
 using ClevoControl.Core.Lighting;
 using ClevoControl.Core.Services;
 using ClevoControl.Core.Settings;
@@ -45,6 +46,34 @@ public class RgbColorTests
 
 public class StaticLightingTests
 {
+    private sealed class CapturingLightBar : IChassisLightBar
+    {
+        public bool UsesDiscreteColorPalette => false;
+        public (bool Enabled, RgbColor Color, int Brightness)? State { get; private set; }
+        public void Apply(bool enabled, RgbColor color, int brightnessPercent) => State = (enabled, color, brightnessPercent);
+        public void Dispose() { }
+    }
+
+    [Fact]
+    public void Rear_light_bar_follows_keyboard_enabled_color_and_brightness()
+    {
+        using var lightBar = new CapturingLightBar();
+        var hardware = new ClevoControl.Core.Hardware.SimulatedHardware("test", lightBar);
+        var settings = new KeyboardSettings { Color = new RgbColor(20, 40, 60), Brightness = 65 };
+        using var lighting = new LightingEngine(hardware, settings);
+
+        Assert.True(SpinWait.SpinUntil(() => lightBar.State == (true, settings.Color, 65), TimeSpan.FromSeconds(2)));
+
+        settings.Color = new RgbColor(70, 80, 90);
+        settings.Brightness = 35;
+        lighting.Apply(settings);
+        Assert.True(SpinWait.SpinUntil(() => lightBar.State == (true, settings.Color, 35), TimeSpan.FromSeconds(2)));
+
+        settings.Enabled = false;
+        lighting.Apply(settings);
+        Assert.True(SpinWait.SpinUntil(() => lightBar.State == (false, RgbColor.Black, 0), TimeSpan.FromSeconds(2)));
+    }
+
     [Fact]
     public void Applies_one_static_color_and_turns_the_keyboard_off_when_disabled()
     {
@@ -143,7 +172,7 @@ public class SettingsTests
         try
         {
             Directory.CreateDirectory(dir);
-            File.WriteAllText(Path.Combine(dir, "settings.json"), $$"""{"Keyboard":{"Effect":"{{effect}}","Color":"#010203"},"Fan":{"Mode":"Static","StaticDuty":60},"General":{"SceneHotkeys":true,"QuickTiles":["kblight","ambient","mute","micmute","throttle","winkey","hotkeys"]},"Cooling":{"Mode":"Cool","SavedBoostMode":0,"SavedMaxState":80},"KeyRemap":{"KeyboardLayout":"de","Enabled":true},"Games":{"OpenRgbServerEnabled":true},"Scenes":[{"Name":"Gaming"}]}""");
+            File.WriteAllText(Path.Combine(dir, "settings.json"), $$"""{"Keyboard":{"Effect":"{{effect}}","Color":"#010203"},"Fan":{"Mode":"Static","StaticDuty":60},"General":{"SceneHotkeys":true,"QuickTiles":["kblight","ambient","mute","micmute","throttle","winkey","hotkeys"]},"Cooling":{"Mode":"Cool","SavedBoostMode":0,"SavedMaxState":80},"KeyRemap":{"KeyboardLayout":"us","Enabled":true},"Games":{"OpenRgbServerEnabled":true},"Scenes":[{"Name":"Gaming"}]}""");
             using var store = new SettingsStore(dir);
             Assert.Equal(new RgbColor(1, 2, 3), store.Current.Keyboard.Color);
             Assert.DoesNotContain("hotkeys", store.Current.General.QuickTiles);
@@ -216,8 +245,6 @@ public class FanOverrideTests
         }
         public void SetPerformanceProfile(PerformanceProfile profile) { }
         public PerformanceProfile? ReadStoredPerformanceProfile() => null;
-        public ChargeLimitInfo? ReadChargeLimit() => null;
-        public void SetChargeLimit(bool enabled, int start, int stop) { }
         public byte[] ReadSpecBuffer() => new byte[256];
         public byte[] ReadFanBuffer() => new byte[256];
     }

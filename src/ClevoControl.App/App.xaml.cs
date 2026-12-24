@@ -41,7 +41,6 @@ public partial class App : Application
         }) { IsBackground = true }.Start();
 
         var store = new SettingsStore();
-        Loc.Init(store.Current.General.Language);
         var simulate = e.Args.Contains("--simulate");
         var hw = HardwareFactory.Create(simulate);
         Log.Info($"Start ClevoControl {typeof(App).Assembly.GetName().Version} – {hw.Description}, keyboard {hw.KeyboardType}");
@@ -61,9 +60,8 @@ public partial class App : Application
         DispatcherUnhandledException += (_, args) =>
         {
             Log.Error("UI error", args.Exception);
-            MessageBox.Show(Loc.T("Es ist ein Fehler aufgetreten:\n\n", "An error occurred:\n\n") + args.Exception.Message +
-                Loc.T("\n\nDie App läuft weiter. Details stehen in der Logdatei (Info & Support → Logdatei öffnen).",
-                      "\n\nThe app keeps running. Details are in the log file (About & support → Open log file)."),
+            MessageBox.Show("An error occurred:\n\n" + args.Exception.Message +
+                "\n\nThe app keeps running. Details are in the log file (About & support → Open log file).",
                 "ClevoControl", MessageBoxButton.OK, MessageBoxImage.Warning);
             args.Handled = true;
         };
@@ -88,8 +86,7 @@ public partial class App : Application
         {
             _window.Show();
             MessageBox.Show(_window,
-                Loc.T("ClevoControl hat keinen Clevo-Treiber gefunden und läuft im Demo-Modus: Du kannst alles ausprobieren, an der Hardware ändert sich aber nichts.\n\nInstalliere das Clevo Control Center (oder den Treiber deines Laptop-Herstellers), damit die App funktioniert. Technische Details stehen unter „Info & Support“.",
-                      "ClevoControl found no Clevo driver and runs in demo mode: you can try everything, but nothing changes on the hardware.\n\nInstall Clevo Control Center (or your laptop vendor's driver) for the app to work. Technical details are under “About & support”."),
+                "ClevoControl found no Clevo driver and runs in demo mode: you can try everything, but nothing changes on the hardware.\n\nInstall Clevo Control Center (or your laptop vendor's driver) for the app to work. Technical details are under “About & support”.",
                 "ClevoControl", MessageBoxButton.OK, MessageBoxImage.Information);
         }
     }
@@ -105,7 +102,7 @@ public partial class App : Application
         _window.Left = 10;
         _window.Top = 10;
         var scroll = (System.Windows.Controls.ScrollViewer)_window.FindName("ContentScroll");
-        foreach (var key in (Environment.GetEnvironmentVariable("CC_SHOTS") ?? "dashboard,lighting,power,fans,battery,monitor,system,settings").Split(','))
+        foreach (var key in (Environment.GetEnvironmentVariable("CC_SHOTS") ?? "dashboard,lighting,power,fans,monitor,system,settings").Split(','))
         {
             _window.Navigate(key);
             await Task.Delay(2200);
@@ -182,15 +179,15 @@ public partial class App : Application
     {
         if (_tray?.ContextMenuStrip is not { } menu || _cc is null) return;
         menu.Items.Clear();
-        menu.Items.Add(Loc.T("Öffnen", "Open"), null, (_, _) => ShowWindow());
+        menu.Items.Add("Open", null, (_, _) => ShowWindow());
         menu.Items.Add(new Forms.ToolStripSeparator());
 
         var kb = _cc.Settings.Keyboard;
-        var light = new Forms.ToolStripMenuItem(Loc.T("Tastaturlicht", "Keyboard light")) { Checked = kb.Enabled };
+        var light = new Forms.ToolStripMenuItem("Keyboard light") { Checked = kb.Enabled };
         light.Click += (_, _) => Dispatcher.Invoke(ToggleKeyboard);
         menu.Items.Add(light);
 
-        var profiles = new Forms.ToolStripMenuItem(Loc.T("Leistungsprofil", "Performance profile"));
+        var profiles = new Forms.ToolStripMenuItem("Performance profile");
         foreach (var p in Pages.PowerPage.ProfileOrder)
         {
             var prof = p;
@@ -200,7 +197,7 @@ public partial class App : Application
         }
         menu.Items.Add(profiles);
 
-        var fans = new Forms.ToolStripMenuItem(Loc.T("Lüfter", "Fans"));
+        var fans = new Forms.ToolStripMenuItem("Fans");
         foreach (var m in Enum.GetValues<FanMode>())
         {
             var mode = m;
@@ -216,7 +213,7 @@ public partial class App : Application
         menu.Items.Add(fans);
 
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add(Loc.T("Beenden", "Exit"), null, (_, _) => Dispatcher.Invoke(ExitApp));
+        menu.Items.Add("Exit", null, (_, _) => Dispatcher.Invoke(ExitApp));
     }
 
     public void ToggleKeyboard()
@@ -233,8 +230,7 @@ public partial class App : Application
         _cc.Settings.General.TrayHintShown = true;
         _cc.Store.SaveSoon();
         _tray?.ShowBalloonTip(6000, "ClevoControl",
-            Loc.T("ClevoControl läuft im Infobereich weiter. Beenden über Rechtsklick → Beenden.",
-                  "ClevoControl keeps running in the notification area. To quit, right-click → Exit."), Forms.ToolTipIcon.Info);
+            "ClevoControl keeps running in the notification area. To quit, right-click → Exit.", Forms.ToolTipIcon.Info);
     }
 
     public void ExitApp()

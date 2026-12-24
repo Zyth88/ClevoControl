@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using ClevoControl.Core.Hardware;
 using ClevoControl.Core.Settings;
 
@@ -7,6 +8,7 @@ namespace ClevoControl.Core.Lighting;
 public sealed class LightingEngine : IDisposable
 {
     private readonly IClevoHardware _hardware;
+    private readonly IChassisLightBar? _lightBar;
     private readonly Thread _thread;
     private readonly AutoResetEvent _wake = new(false);
     private volatile KeyboardSettings _settings;
@@ -15,6 +17,8 @@ public sealed class LightingEngine : IDisposable
     private DateTime _lastTick = DateTime.UtcNow;
     private DateTime _gapHoldUntil;
     private DateTime _lastErrorLog;
+    private DateTime _lastLightBarErrorLog;
+    private (bool Enabled, RgbColor Color, int Brightness)? _lastLightBarState;
     private RgbColor? _lastSent;
     private RgbColor? _lastPreview;
     private byte? _lastBrightness;
@@ -30,6 +34,7 @@ public sealed class LightingEngine : IDisposable
     public LightingEngine(IClevoHardware hardware, KeyboardSettings settings)
     {
         _hardware = hardware;
+        _lightBar = hardware.ChassisLightBar;
         _settings = settings.Clone();
         _thread = new Thread(Loop) { IsBackground = true, Name = "LightingEngine", Priority = ThreadPriority.BelowNormal };
         _thread.Start();
@@ -90,6 +95,7 @@ public sealed class LightingEngine : IDisposable
                     _lastBrightness = null;
                     _lastPower = null;
                     _lastPreview = null;
+                    _lastLightBarState = null;
                 }
 
                 if (_lastPower != on)
@@ -102,6 +108,7 @@ public sealed class LightingEngine : IDisposable
                     if (!on) UpdatePreview(RgbColor.Black);
                 }
 
+                var color = overrideActive ? _overrideColor!.Value : settings.Color;
                 if (on)
                 {
                     var brightness = (byte)Math.Round(Math.Clamp(settings.Brightness, 0, 100) * 2.55);
@@ -111,7 +118,6 @@ public sealed class LightingEngine : IDisposable
                         _lastBrightness = brightness;
                     }
 
-                    var color = overrideActive ? _overrideColor!.Value : settings.Color;
                     var corrected = Correct(color, settings);
                     if (_lastSent != corrected)
                     {
@@ -120,6 +126,7 @@ public sealed class LightingEngine : IDisposable
                     }
                     UpdatePreview(color);
                 }
+                ApplyLightBar(on, color, on ? settings.Brightness : 0);
             }
             catch (Exception ex)
             {
@@ -131,6 +138,27 @@ public sealed class LightingEngine : IDisposable
             }
 
             _wake.WaitOne(1000);
+        }
+    }
+
+    private void ApplyLightBar(bool enabled, RgbColor color, int brightness)
+    {
+        if (_lightBar is null) return;
+        if (!enabled) color = RgbColor.Black;
+        var state = (enabled, color, brightness);
+        if (_lastLightBarState == state) return;
+        try
+        {
+            _lightBar.Apply(enabled, color, brightness);
+            _lastLightBarState = state;
+        }
+        catch (Exception ex) when (ex is IOException or Win32Exception)
+        {
+            if (DateTime.UtcNow - _lastLightBarErrorLog > TimeSpan.FromMinutes(1))
+            {
+                _lastLightBarErrorLog = DateTime.UtcNow;
+                Log.Warn("Rear light bar update failed: " + ex.Message);
+            }
         }
     }
 

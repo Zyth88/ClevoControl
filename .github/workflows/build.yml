@@ -29,7 +29,6 @@ jobs:
       - name: Publish
         run: |
           dotnet publish src/ClevoControl.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish
-          dotnet publish src/ClevoControl.Cli -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o publish
           Copy-Item README.md, LICENSE publish/
 
       - uses: actions/upload-artifact@v4

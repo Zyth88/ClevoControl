@@ -117,8 +117,6 @@ public sealed class SensorPollingBehaviorTests
         public void SetFanDuty(byte cpu, byte gpu1, byte gpu2) => Duties.Enqueue((cpu, gpu1, gpu2));
         public void SetPerformanceProfile(PerformanceProfile profile) { }
         public PerformanceProfile? ReadStoredPerformanceProfile() => null;
-        public ChargeLimitInfo? ReadChargeLimit() => null;
-        public void SetChargeLimit(bool enabled, int start, int stop) { }
         public byte[] ReadSpecBuffer() => new byte[256];
         public byte[] ReadFanBuffer() => new byte[256];
     }

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -8,27 +7,11 @@ using ClevoControl.Core;
 
 namespace ClevoControl.App;
 
-/// <summary>Tiny two-language localisation: T("Deutsch", "English").</summary>
-public static class Loc
-{
-    public static bool German { get; set; } = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "de";
-
-    public static void Init(string setting) =>
-        German = setting switch
-        {
-            "de" => true,
-            "en" => false,
-            _ => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "de",
-        };
-
-    public static string T(string de, string en) => German ? de : en;
-}
-
 /// <summary>Segoe Fluent Icons code points used across the app.</summary>
 public static class Icons
 {
     public const string Home = "", Settings = "", Keyboard = "", Color = "",
-        Brightness = "", Lightning = "", Battery = "", BatterySaver = "",
+        Brightness = "", Lightning = "", BatterySaver = "",
         Power = "", Tune = "", Timer = "",
         Thermometer = "", Gauge = "", Lamp = "", Pulse = "", Diagnostic = "",
         Monitor = "", Chip = "", Laptop = "", Swap = "", Bell = "", Layers = "",
@@ -253,7 +236,7 @@ public static class Ui
     public static CheckBox Toggle(bool value, Action<bool> changed)
     {
         var cb = new CheckBox { IsChecked = value, Style = (Style)Application.Current.FindResource("ToggleSwitch") };
-        void Label() => cb.Tag = cb.IsChecked == true ? Loc.T("Ein", "On") : Loc.T("Aus", "Off");
+        void Label() => cb.Tag = cb.IsChecked == true ? "On" : "Off";
         Label();
         cb.Checked += (_, _) => { Label(); changed(true); };
         cb.Unchecked += (_, _) => { Label(); changed(false); };
@@ -419,7 +402,7 @@ public static class Ui
         DockPanel.SetDock(ic, Dock.Left);
         Border? bar = null;
         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) };
-        var btn = Button(Loc.T("Rückgängig", "Undo"), () =>
+        var btn = Button("Undo", () =>
         {
             timer.Stop();
             host.Children.Remove(bar!);

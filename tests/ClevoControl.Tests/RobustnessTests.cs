@@ -19,9 +19,24 @@ public class PowerAutoSwitchTests
             AutoSwitch = true,
             ProfileOnAc = PerformanceProfile.Performance,
             ProfileOnBattery = PerformanceProfile.PowerSaving,
+            SyncWindowsPowerMode = false,
             LowRefreshOnBattery = false,
         };
         return (power, s, () => onAc, v => onAc = v);
+    }
+
+    [Theory]
+    [InlineData(PerformanceProfile.Quiet, WindowsPowerMode.BestEfficiency)]
+    [InlineData(PerformanceProfile.PowerSaving, WindowsPowerMode.BestEfficiency)]
+    [InlineData(PerformanceProfile.Entertainment, WindowsPowerMode.Balanced)]
+    [InlineData(PerformanceProfile.Performance, WindowsPowerMode.BestPerformance)]
+    public void Profile_switch_applies_its_windows_power_mode(PerformanceProfile profile, WindowsPowerMode expected)
+    {
+        var power = new PowerService(new SimulatedHardware("test"));
+        WindowsPowerMode? applied = null;
+        power.WindowsModeSetter = mode => { applied = mode; return true; };
+        power.Apply(new PowerSettings { Profile = profile, SyncWindowsPowerMode = true });
+        Assert.Equal(expected, applied);
     }
 
     [Fact]

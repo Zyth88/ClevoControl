@@ -72,26 +72,13 @@ public sealed class FanProfile
     public List<FanCurvePoint> GpuCurve { get; set; } = FanSettings.DefaultCurve();
 }
 
-/// <summary>
-/// UI language without the apps' Loc class: "de", "en" or "auto" (follows the system UI language),
-/// the same rule the apps use.
-/// </summary>
-public static class Language
-{
-    public static bool IsGerman(string? setting = "auto") => setting switch
-    {
-        "de" => true,
-        "en" => false,
-        _ => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "de",
-    };
-}
-
 public sealed class PowerSettings
 {
     public PerformanceProfile Profile { get; set; } = PerformanceProfile.Entertainment;
     public bool AutoSwitch { get; set; }
     public PerformanceProfile ProfileOnAc { get; set; } = PerformanceProfile.Performance;
     public PerformanceProfile ProfileOnBattery { get; set; } = PerformanceProfile.PowerSaving;
+    public bool SyncWindowsPowerMode { get; set; } = true;
     /// <summary>Lower the display refresh rate on battery and restore the maximum on AC.</summary>
     public bool LowRefreshOnBattery { get; set; }
     public int BatteryRefreshRate { get; set; } = 60;
@@ -102,8 +89,6 @@ public sealed class GeneralSettings
     public bool StartWithWindows { get; set; }
     public bool StartMinimized { get; set; } = true;
     public bool CloseToTray { get; set; } = true;
-    /// <summary>"auto", "de" or "en".</summary>
-    public string Language { get; set; } = "auto";
     public bool RestoreAutoFanOnExit { get; set; } = true;
 
     /// <summary>The first-run setup card on the home page was dismissed.</summary>
@@ -115,19 +100,10 @@ public sealed class GeneralSettings
     public List<string> QuickTiles { get; set; } = ["kblight", "profile", "fanmax"];
 }
 
-public sealed class RearLightBarSettings
-{
-    public bool Enabled { get; set; } = true;
-    public RgbColor Color { get; set; } = new(0, 140, 255);
-    /// <summary>0..100 %; the controller accepts 0..50.</summary>
-    public int Brightness { get; set; } = 100;
-}
-
 public sealed class AppSettings
 {
     public int Version { get; set; } = 1;
     public KeyboardSettings Keyboard { get; set; } = new();
-    public RearLightBarSettings RearLightBar { get; set; } = new();
     public FanSettings Fan { get; set; } = new();
     public PowerSettings Power { get; set; } = new();
     public GeneralSettings General { get; set; } = new();

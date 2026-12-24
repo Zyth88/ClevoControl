@@ -27,8 +27,8 @@ public sealed class MonitorPage(ControlCenter cc) : AppPage(cc)
     public override UIElement Build()
     {
         var root = new StackPanel();
-        root.Children.Add(Ui.PageTitle(Loc.T("Sensoren", "Sensors")));
-        root.Children.Add(Ui.PageSubtitle(Loc.T("Auslastung, Takt und Temperaturen von Prozessor und Grafik im Detail.", "Load, clocks and temperatures of processor and graphics in detail.")));
+        root.Children.Add(Ui.PageTitle("Sensors"));
+        root.Children.Add(Ui.PageSubtitle("Load, clocks and temperatures of processor and graphics in detail."));
 
         _cpu = new CpuMonitor();
         root.Children.Add(CpuCard());
@@ -39,9 +39,8 @@ public sealed class MonitorPage(ControlCenter cc) : AppPage(cc)
         if (adapters.Count == 0 && _gpu.Available) root.Children.Add(GpuCard(null));
         foreach (var a in adapters) root.Children.Add(GpuCard(a));
         if (adapters.Count == 0 && !_gpu.Available)
-            root.Children.Add(Ui.Card(Ui.Text(Loc.T("Keine GPU-Leistungsindikatoren verfügbar.", "No GPU performance counters available."), sub: true), "GPU", icon: Icons.Monitor));
-        root.Children.Add(Ui.InfoBar(Loc.T("Bei Laptops mit umschaltbarer Grafik hält das Auslesen der NVIDIA-Details die Grafikkarte wach. Deshalb misst diese Seite nur, solange sie geöffnet ist.",
-            "On laptops with switchable graphics, reading the NVIDIA details keeps the GPU awake – that is why this page only measures while it is open.")));
+            root.Children.Add(Ui.Card(Ui.Text("No GPU performance counters available.", sub: true), "GPU", icon: Icons.Monitor));
+        root.Children.Add(Ui.InfoBar("On laptops with switchable graphics, reading the NVIDIA details keeps the GPU awake – that is why this page only measures while it is open."));
 
         root.Children.Add(FanTempCard());
 
@@ -93,14 +92,14 @@ public sealed class MonitorPage(ControlCenter cc) : AppPage(cc)
     {
         var cpu = _cpu!;
         var s = new StackPanel();
-        s.Children.Add(Ui.Text($"{cpu.Name}  ·  {cpu.PhysicalCores} {Loc.T("Kerne", "cores")} / {cpu.LogicalCores} Threads  ·  {Loc.T("Basistakt", "base clock")} {cpu.BaseMhz / 1000:0.0} GHz", 12.5, sub: true, bottom: 12));
+        s.Children.Add(Ui.Text($"{cpu.Name}  ·  {cpu.PhysicalCores} {"cores"} / {cpu.LogicalCores} Threads  ·  {"base clock"} {cpu.BaseMhz / 1000:0.0} GHz", 12.5, sub: true, bottom: 12));
 
         var top = new Grid();
         top.ColumnDefinitions.Add(new ColumnDefinition());
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
         top.ColumnDefinitions.Add(new ColumnDefinition());
-        var load = BigGraph(Loc.T("Auslastung", "Load"), "%", Blue, 0, 100, () => _cpuHist.Select(x => x.TotalLoad).ToList());
-        var clock = BigGraph(Loc.T("Takt", "Clock"), "GHz", Orange, 0, Math.Max(1, cpu.BaseMhz * 1.9 / 1000), () => _cpuHist.Select(x => x.FrequencyMhz / 1000).ToList(), "0.00");
+        var load = BigGraph("Load", "%", Blue, 0, 100, () => _cpuHist.Select(x => x.TotalLoad).ToList());
+        var clock = BigGraph("Clock", "GHz", Orange, 0, Math.Max(1, cpu.BaseMhz * 1.9 / 1000), () => _cpuHist.Select(x => x.FrequencyMhz / 1000).ToList(), "0.00");
         Grid.SetColumn(clock, 2);
         top.Children.Add(load);
         top.Children.Add(clock);
@@ -108,7 +107,7 @@ public sealed class MonitorPage(ControlCenter cc) : AppPage(cc)
 
         if (cpu.Available)
         {
-            s.Children.Add(Ui.Text(Loc.T("Pro Kern (logische Prozessoren)", "Per core (logical processors)"), 13, true, bottom: 8));
+            s.Children.Add(Ui.Text("Per core (logical processors)", 13, true, bottom: 8));
             // Cells have a 6 px right/bottom gap; the negative right margin makes the last column end flush with the card.
             var grid = new UniformGrid { Columns = cpu.LogicalCores > 12 ? 6 : 4, Margin = new Thickness(0, 0, -6, 0) };
             var count = _cpuHist.LastOrDefault()?.Cores.Count ?? cpu.Sample().Cores.Count;
@@ -145,9 +144,9 @@ public sealed class MonitorPage(ControlCenter cc) : AppPage(cc)
         }
         else
         {
-            s.Children.Add(Ui.InfoBar(Loc.T("Windows-Leistungsindikatoren sind nicht verfügbar.", "Windows performance counters are not available."), true));
+            s.Children.Add(Ui.InfoBar("Windows performance counters are not available.", true));
         }
-        return Ui.Card(s, Loc.T("Prozessor", "Processor"), icon: Icons.Chip, indent: false);
+        return Ui.Card(s, "Processor", icon: Icons.Chip, indent: false);
     }
 
     // ---------------------------------------------------------------- GPU
@@ -162,8 +161,8 @@ public sealed class MonitorPage(ControlCenter cc) : AppPage(cc)
         var nvidia = adapter is null || adapter.IsNvidia;
         var withNvml = nvidia && _gpu?.Available == true;
         var name = adapter?.Name ?? _gpu?.Name ?? "GPU";
-        var kind = adapter is null ? "" : adapter.DedicatedTotalMb > 512 ? Loc.T("dedizierte Grafik", "dedicated graphics") : Loc.T("integrierte Grafik", "integrated graphics");
-        var info = kind + (withNvml && _gpu!.DriverVersion is { } d ? $"  ·  {Loc.T("Treiber", "driver")} {d}" : "");
+        var kind = adapter is null ? "" : adapter.DedicatedTotalMb > 512 ? "dedicated graphics" : "integrated graphics";
+        var info = kind + (withNvml && _gpu!.DriverVersion is { } d ? $"  ·  {"driver"} {d}" : "");
         if (info.Length > 0) s.Children.Add(Ui.Text(info.TrimStart(' ', '·'), 12.5, sub: true, bottom: 12));
 
         var grid = new UniformGrid { Columns = 2 };
@@ -176,28 +175,28 @@ public sealed class MonitorPage(ControlCenter cc) : AppPage(cc)
             Func<List<double>> load = withNvml
                 ? () => _gpuHist.Select(x => x.LoadPercent).ToList()
                 : () => Hist().Select(x => x.LoadPercent).ToList();
-            grid.Children.Add(BigGraph(Loc.T("Auslastung", "Load"), "%", color, 0, 100, load, margin: true,
+            grid.Children.Add(BigGraph("Load", "%", color, 0, 100, load, margin: true,
                 extra: () => Hist().Count > 0 ? TopEngine(Hist()[^1]) : ""));
             if (adapter.DedicatedTotalMb > 512)
-                grid.Children.Add(BigGraph(Loc.T("Grafikspeicher (dediziert)", "Dedicated memory"), "MB", Purple, 0, adapter.DedicatedTotalMb,
+                grid.Children.Add(BigGraph("Dedicated memory", "MB", Purple, 0, adapter.DedicatedTotalMb,
                     () => Hist().Select(x => x.DedicatedUsedMb).ToList(), "0", true, () => $"/ {adapter.DedicatedTotalMb:0} MB"));
             else
-                grid.Children.Add(BigGraph(Loc.T("Gemeinsamer Grafikspeicher", "Shared GPU memory"), "MB", Purple, 0, 2048,
+                grid.Children.Add(BigGraph("Shared GPU memory", "MB", Purple, 0, 2048,
                     () => Hist().Select(x => x.SharedUsedMb).ToList(), "0", true));
         }
         else if (withNvml)
         {
-            grid.Children.Add(BigGraph(Loc.T("Auslastung", "Load"), "%", Green, 0, 100, () => _gpuHist.Select(x => x.LoadPercent).ToList(), margin: true));
-            grid.Children.Add(BigGraph(Loc.T("Grafikspeicher", "VRAM"), "MB", Purple, 0, _gpuHist.LastOrDefault()?.VramTotalMb ?? 8192,
+            grid.Children.Add(BigGraph("Load", "%", Green, 0, 100, () => _gpuHist.Select(x => x.LoadPercent).ToList(), margin: true));
+            grid.Children.Add(BigGraph("VRAM", "MB", Purple, 0, _gpuHist.LastOrDefault()?.VramTotalMb ?? 8192,
                 () => _gpuHist.Select(x => x.VramUsedMb).ToList(), "0", true, () => _gpuHist.Count > 0 ? $"/ {_gpuHist[^1].VramTotalMb:0} MB" : ""));
         }
 
         if (withNvml)
         {
-            grid.Children.Add(BigGraph(Loc.T("Kerntakt", "Core clock"), "MHz", Orange, 0, 2200, () => _gpuHist.Select(x => x.CoreClockMhz).ToList(), "0", true,
-                () => _gpuHist.Count > 0 ? $"{Loc.T("Speicher", "memory")} {_gpuHist[^1].MemoryClockMhz:0} MHz" : ""));
-            grid.Children.Add(BigGraph(Loc.T("Leistungsaufnahme", "Power draw"), "W", Red, 0, 150, () => _gpuHist.Select(x => x.PowerW).ToList(), "0", true,
-                () => _gpuHist.Count > 0 && _gpuHist[^1].PowerLimitW is { } l ? $"{Loc.T("Limit", "limit")} {l:0} W · P{_gpuHist[^1].PState}" : ""));
+            grid.Children.Add(BigGraph("Core clock", "MHz", Orange, 0, 2200, () => _gpuHist.Select(x => x.CoreClockMhz).ToList(), "0", true,
+                () => _gpuHist.Count > 0 ? $"{"memory"} {_gpuHist[^1].MemoryClockMhz:0} MHz" : ""));
+            grid.Children.Add(BigGraph("Power draw", "W", Red, 0, 150, () => _gpuHist.Select(x => x.PowerW).ToList(), "0", true,
+                () => _gpuHist.Count > 0 && _gpuHist[^1].PowerLimitW is { } l ? $"{"limit"} {l:0} W · P{_gpuHist[^1].PState}" : ""));
         }
         s.Children.Add(grid);
 
@@ -243,13 +242,13 @@ public sealed class MonitorPage(ControlCenter cc) : AppPage(cc)
     private static string EngineName(string type) => type switch
     {
         "3D" => "3D",
-        "VideoDecode" => Loc.T("Video-Dekodierung", "Video decode"),
-        "VideoEncode" => Loc.T("Video-Kodierung", "Video encode"),
-        "VideoProcessing" => Loc.T("Videoverarbeitung", "Video processing"),
-        "Copy" => Loc.T("Kopieren", "Copy"),
+        "VideoDecode" => "Video decode",
+        "VideoEncode" => "Video encode",
+        "VideoProcessing" => "Video processing",
+        "Copy" => "Copy",
         "LegacyOverlay" => "Overlay",
         "GDI Render" => "GDI",
-        "Other" => Loc.T("Sonstiges", "Other"),
+        "Other" => "Other",
         _ when type.StartsWith("Compute", StringComparison.Ordinal) => "Compute",
         _ => type,
     };
@@ -260,11 +259,11 @@ public sealed class MonitorPage(ControlCenter cc) : AppPage(cc)
     {
         var grid = new UniformGrid { Columns = 2 };
         List<SensorSnapshotView> hist() => Cc.Sensors.History.Select(h => new SensorSnapshotView(h)).ToList();
-        grid.Children.Add(BigGraph(Loc.T("CPU-Temperatur", "CPU temperature"), "°C", Red, 30, 100, () => hist().Select(h => (double)h.S.Cpu.TemperatureC).ToList(), margin: true));
-        grid.Children.Add(BigGraph(Loc.T("GPU-Temperatur", "GPU temperature"), "°C", Red, 30, 100, () => hist().Select(h => (double)h.S.Gpu.TemperatureC).ToList(), margin: true));
-        grid.Children.Add(BigGraph(Loc.T("CPU-Lüfter", "CPU fan"), "RPM", Blue, 0, 6000, () => hist().Select(h => (double)h.S.Cpu.Rpm).ToList(), margin: true));
-        grid.Children.Add(BigGraph(Loc.T("GPU-Lüfter", "GPU fan"), "RPM", Blue, 0, 6000, () => hist().Select(h => (double)h.S.Gpu.Rpm).ToList(), margin: true));
-        return Ui.Card(grid, Loc.T("Temperaturen & Lüfter", "Temperatures & fans"), icon: Icons.Thermometer, indent: false);
+        grid.Children.Add(BigGraph("CPU temperature", "°C", Red, 30, 100, () => hist().Select(h => (double)h.S.Cpu.TemperatureC).ToList(), margin: true));
+        grid.Children.Add(BigGraph("GPU temperature", "°C", Red, 30, 100, () => hist().Select(h => (double)h.S.Gpu.TemperatureC).ToList(), margin: true));
+        grid.Children.Add(BigGraph("CPU fan", "RPM", Blue, 0, 6000, () => hist().Select(h => (double)h.S.Cpu.Rpm).ToList(), margin: true));
+        grid.Children.Add(BigGraph("GPU fan", "RPM", Blue, 0, 6000, () => hist().Select(h => (double)h.S.Gpu.Rpm).ToList(), margin: true));
+        return Ui.Card(grid, "Temperatures & fans", icon: Icons.Thermometer, indent: false);
     }
 
     private sealed record SensorSnapshotView(SensorSnapshot S);

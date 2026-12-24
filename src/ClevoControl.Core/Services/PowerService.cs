@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using ClevoControl.Core.Hardware;
+using ClevoControl.Core.Native;
 using ClevoControl.Core.Settings;
 
 namespace ClevoControl.Core.Services;
@@ -7,24 +8,65 @@ namespace ClevoControl.Core.Services;
 /// <summary>Clevo performance profiles, AC/battery switching, and display refresh rate.</summary>
 public sealed class PowerService
 {
+    private static readonly Guid OverlayEfficiency = new("961cc777-2547-4f9d-8174-7d86181b8a7a");
+    private static readonly Guid OverlayBalanced = Guid.Empty;
+    private static readonly Guid OverlayPerformance = new("ded574b5-45a0-4f42-8737-46345c09c238");
+
     private readonly IClevoHardware _hw;
     private bool? _lastOnAc;
 
     public PowerService(IClevoHardware hw) => _hw = hw;
 
+    internal Func<WindowsPowerMode, bool> WindowsModeSetter { get; set; } = TrySetWindowsPowerMode;
+
     public PerformanceProfile? ActiveProfile { get; private set; }
 
-    public static bool IsOnAc => Platform.SystemStatus.Power().OnAc;
+    public static bool IsOnAc => Platform.SystemStatus.IsOnAc();
 
     /// <summary>Raised after a profile was sent to the EC.</summary>
     public event Action<PerformanceProfile>? ProfileApplied;
 
-    public void SetProfile(PerformanceProfile profile)
+    public void SetProfile(PerformanceProfile profile, bool syncWindows)
     {
         _hw.SetPerformanceProfile(profile);
         ActiveProfile = profile;
-        Log.Info($"Performance profile -> {profile}");
+        Log.Info($"Performance profile -> {profile}" + (syncWindows ? " (+ Windows power mode)" : ""));
         ProfileApplied?.Invoke(profile);
+        if (syncWindows && !WindowsModeSetter(WindowsModeForProfile(profile)))
+            Log.Warn("Windows power mode could not be changed on this Windows version.");
+    }
+
+    internal static WindowsPowerMode WindowsModeForProfile(PerformanceProfile profile) => profile switch
+    {
+        PerformanceProfile.Performance => WindowsPowerMode.BestPerformance,
+        PerformanceProfile.PowerSaving or PerformanceProfile.Quiet => WindowsPowerMode.BestEfficiency,
+        _ => WindowsPowerMode.Balanced,
+    };
+
+    public static bool TrySetWindowsPowerMode(WindowsPowerMode mode)
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        var scheme = mode switch
+        {
+            WindowsPowerMode.BestEfficiency => OverlayEfficiency,
+            WindowsPowerMode.BestPerformance => OverlayPerformance,
+            _ => OverlayBalanced,
+        };
+        try { return Win32.PowerSetActiveOverlayScheme(scheme) == 0; }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { return false; }
+    }
+
+    public static WindowsPowerMode? GetWindowsPowerMode()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        try
+        {
+            if (Win32.PowerGetEffectiveOverlayScheme(out var scheme) != 0) return null;
+            if (scheme == OverlayEfficiency) return WindowsPowerMode.BestEfficiency;
+            if (scheme == OverlayPerformance) return WindowsPowerMode.BestPerformance;
+            return WindowsPowerMode.Balanced;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { return null; }
     }
 
     /// <summary>Where <see cref="CheckPowerSource"/> reads the power source from (replaced by tests).</summary>
@@ -48,7 +90,7 @@ public sealed class PowerService
             {
                 var profile = onAc ? settings.ProfileOnAc : settings.ProfileOnBattery;
                 settings.Profile = profile;
-                SetProfile(profile);
+                SetProfile(profile, settings.SyncWindowsPowerMode);
             }
 
             if (settings.LowRefreshOnBattery)
@@ -60,10 +102,10 @@ public sealed class PowerService
     }
 
     private readonly object _gate = new();
-    private (bool, PerformanceProfile, PerformanceProfile, bool, int)? _rules;
+    private (bool, PerformanceProfile, PerformanceProfile, bool, bool, int)? _rules;
 
-    private static (bool, PerformanceProfile, PerformanceProfile, bool, int) RulesOf(PowerSettings s) =>
-        (s.AutoSwitch, s.ProfileOnAc, s.ProfileOnBattery, s.LowRefreshOnBattery, s.BatteryRefreshRate);
+    private static (bool, PerformanceProfile, PerformanceProfile, bool, bool, int) RulesOf(PowerSettings s) =>
+        (s.AutoSwitch, s.ProfileOnAc, s.ProfileOnBattery, s.SyncWindowsPowerMode, s.LowRefreshOnBattery, s.BatteryRefreshRate);
 
     /// <summary>
     /// Applies <paramref name="settings"/> after they were changed (page or tray). An explicit
@@ -80,7 +122,7 @@ public sealed class PowerService
                 CheckPowerSource(settings, force: true);
                 return;
             }
-            SetProfile(settings.Profile);
+            SetProfile(settings.Profile, settings.SyncWindowsPowerMode);
             if (rulesChanged) CheckPowerSource(settings, force: true);
         }
     }

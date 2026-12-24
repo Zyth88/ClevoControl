@@ -63,7 +63,7 @@ Guidelines:
 
 * Logic goes into **Core**, and the app presents it. Reach Core functionality through `clevoctl` where appropriate.
 * All hardware access goes through **`IClevoHardware`**. Never call the driver DLL from anywhere else.
-* The UI is bilingual: use `Loc.T("Deutsch", "English")` for every visible string.
+* All user-facing UI text must be in English.
 * Keep dependencies minimal. New NuGet packages need a good reason.
 
 ## Safety rules for EC commands
@@ -83,6 +83,6 @@ The embedded controller runs the fans and power management. A wrong command can 
 * `dotnet build` must have no warnings and the tests must pass.
 * Say on which model and OS you tested, or "not tested on hardware".
 * Update the docs (README and PROTOCOL.md) when behaviour changes.
-* Code, comments, commit messages and docs are in English. UI strings are German + English (`Loc.T`).
+* Code, comments, commit messages, docs, and user-facing UI text are in English.
 
 By contributing you agree that your contribution is licensed under the [MIT License](LICENSE).

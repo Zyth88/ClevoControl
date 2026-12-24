@@ -20,7 +20,7 @@ public partial class MainWindow : Window
         _cc = cc;
         InitializeComponent();
         _cc.SetWindowVisible(false);
-        VersionText.Text = "Version " + typeof(MainWindow).Assembly.GetName().Version?.ToString(3) + " · " + Loc.T("KI-generiert, inoffiziell", "AI-generated, unofficial");
+        VersionText.Text = "Version " + typeof(MainWindow).Assembly.GetName().Version?.ToString(3) + " · " + "AI-generated, unofficial";
 
         _pages = new()
         {
@@ -30,25 +30,23 @@ public partial class MainWindow : Window
             ["lighting"] = () => new LightingPage(cc),
             ["fans"] = () => new FansPage(cc),
             ["power"] = () => new PowerPage(cc),
-            ["battery"] = () => new BatteryPage(cc),
             ["settings"] = () => new SettingsPage(cc),
         };
 
-        AddNav("dashboard", Icons.Home, Loc.T("Startseite", "Home"), true);
-        AddNav("lighting", Icons.Color, Loc.T("Beleuchtung", "Lighting"));
-        AddNav("power", Icons.Lightning, Loc.T("Leistung", "Performance"));
-        AddNav("fans", Icons.Gauge, Loc.T("Lüfter", "Fans"));
-        AddNav("battery", Icons.Battery, Loc.T("Akku", "Battery"));
-        AddNav("monitor", Icons.Diagnostic, Loc.T("Sensoren", "Sensors"));
+        AddNav("dashboard", Icons.Home, "Home", true);
+        AddNav("lighting", Icons.Color, "Lighting");
+        AddNav("power", Icons.Lightning, "Performance");
+        AddNav("fans", Icons.Gauge, "Fans");
+        AddNav("monitor", Icons.Diagnostic, "Sensors");
         AddSeparator();
-        AddNav("system", Icons.Info, Loc.T("Info & Support", "About & support"));
-        AddNav("settings", Icons.Settings, Loc.T("Einstellungen", "Settings"));
+        AddNav("system", Icons.Info, "About & support");
+        AddNav("settings", Icons.Settings, "Settings");
 
         var hw = cc.Hardware;
         ModelText.Text = DeviceModel() ?? "Clevo";
         StatusText.Text = hw.IsReal
-            ? Loc.T("Tastatur: ", "Keyboard: ") + KeyboardTypeText(hw.KeyboardType)
-            : Loc.T("Demo-Modus – kein Clevo-Treiber", "Demo mode – no Clevo driver");
+            ? "Keyboard: " + KeyboardTypeText(hw.KeyboardType)
+            : "Demo mode – no Clevo driver";
 
         cc.Lighting.ColorChanged += c => Dispatcher.BeginInvoke(() =>
             SetKeyboardDot(cc.Lighting.KeyboardIsOn ? c : new RgbColor(40, 40, 40)));
@@ -98,11 +96,11 @@ public partial class MainWindow : Window
 
     public static string KeyboardTypeText(KeyboardType t) => t switch
     {
-        KeyboardType.SingleZoneRgb => Loc.T("RGB, 1 Zone", "RGB, 1 zone"),
-        KeyboardType.ThreeZoneRgb => Loc.T("RGB, 3 Zonen", "RGB, 3 zones"),
-        KeyboardType.WhiteOnly => Loc.T("nur weiß", "white only"),
-        KeyboardType.None => Loc.T("keine Beleuchtung", "no backlight"),
-        _ => Loc.T("unbekannt", "unknown"),
+        KeyboardType.SingleZoneRgb => "RGB, 1 zone",
+        KeyboardType.ThreeZoneRgb => "RGB, 3 zones",
+        KeyboardType.WhiteOnly => "white only",
+        KeyboardType.None => "no backlight",
+        _ => "unknown",
     };
 
     private void AddSeparator()

@@ -137,7 +137,13 @@ public sealed unsafe class DchuNative : IDisposable
         var buf = data.ToArray();
         return Call($"Set 0x{command:X2} {Convert.ToHexString(buf)}", () =>
         {
-            fixed (byte* p = buf) return _set(command, p, buf.Length);
+            fixed (byte* p = buf)
+            {
+                var result = _set(command, p, buf.Length);
+                if (result != command)
+                    throw new IOException($"InsydeDCHU rejected command 0x{command:X2} (returned 0x{result:X8}).");
+                return result;
+            }
         });
     }
 

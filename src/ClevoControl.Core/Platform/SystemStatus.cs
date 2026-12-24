@@ -5,13 +5,9 @@ namespace ClevoControl.Core.Platform;
 /// <summary>Windows power source, CPU time, memory and idle time.</summary>
 public static class SystemStatus
 {
-    /// <summary>AC connected, battery percent (0..100), battery present.</summary>
-    public static (bool OnAc, int Percent, bool HasBattery) Power()
-    {
-        if (!Win32.GetSystemPowerStatus(out var s)) return (true, 100, false);
-        var present = s.BatteryFlag != 128 && s.BatteryFlag != 255;
-        return (s.ACLineStatus == 1, s.BatteryLifePercent <= 100 ? s.BatteryLifePercent : 100, present);
-    }
+    /// <summary>Whether Windows reports AC power connected.</summary>
+    public static bool IsOnAc() =>
+        !Win32.GetSystemPowerStatus(out var status) || status.ACLineStatus == 1;
 
     /// <summary>Cumulative (idle, total) CPU time in arbitrary but consistent units.</summary>
     public static (ulong Idle, ulong Total)? CpuTimes()

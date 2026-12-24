@@ -16,7 +16,7 @@ public sealed class DashboardPage(ControlCenter cc) : AppPage(cc)
     private DispatcherTimer? _timer;
     private readonly List<Action<SensorSnapshot, IReadOnlyList<SensorSnapshot>>> _updaters = [];
     private TileGrid? _tilePanel;
-    private readonly TextBlock _editHint = Ui.Text(Loc.T("Tippe auf Kacheln, um sie ein- oder auszublenden.", "Tap tiles to show or hide them."), 12, sub: true, bottom: 12);
+    private readonly TextBlock _editHint = Ui.Text("Tap tiles to show or hide them.", 12, sub: true, bottom: 12);
     private bool _editing;
     private Button? _editButton;
 
@@ -25,7 +25,7 @@ public sealed class DashboardPage(ControlCenter cc) : AppPage(cc)
     public override UIElement Build()
     {
         var root = new StackPanel();
-        var title = Ui.PageTitle(Loc.T("Startseite", "Home"));
+        var title = Ui.PageTitle("Home");
         root.Children.Add(title);
         // Show automatic profile changes under the title.
         _statusLine.Margin = new Thickness(0, -14, 0, 16);
@@ -37,18 +37,16 @@ public sealed class DashboardPage(ControlCenter cc) : AppPage(cc)
         CheckConflictingApps(root, root.Children.IndexOf(_statusLine) + 1);
 
         if (!Cc.Hardware.IsReal)
-            root.Children.Add(Ui.InfoBar(Loc.T(
-                "Demo-Modus: Es wurde kein Clevo-Treiber gefunden. Du kannst alles ausprobieren, an der Hardware ändert sich aber nichts. Installiere das Clevo Control Center, damit die App funktioniert.",
-                "Demo mode: no Clevo driver was found. You can try everything, but nothing changes on the hardware. Install Clevo Control Center for the app to work."), true));
+            root.Children.Add(Ui.InfoBar("Demo mode: no Clevo driver was found. You can try everything, but nothing changes on the hardware. Install Clevo Control Center for the app to work.", true));
 
         root.Children.Add(QuickSettings());
 
         // Sensor tiles – click opens the Sensors page.
         var tiles = Ui.TileGrid(170, 8,
-            SensorTile(Loc.T("CPU-Temperatur", "CPU temperature"), Color.FromRgb(76, 141, 255), s => s.Cpu.TemperatureC, s => Loc.T("Lüfter ", "Fan ") + $"{s.Cpu.Rpm} RPM · {s.Cpu.DutyPercent} %", "°C"),
-            SensorTile(Loc.T("GPU-Temperatur", "GPU temperature"), Color.FromRgb(61, 220, 132), s => s.Gpu.TemperatureC, s => Loc.T("Lüfter ", "Fan ") + $"{s.Gpu.Rpm} RPM · {s.Gpu.DutyPercent} %", "°C"),
-            SensorTile(Loc.T("CPU-Auslastung", "CPU load"), Color.FromRgb(255, 181, 71), s => s.CpuLoadPercent, _ => Loc.T("alle Kerne", "all cores"), "%"),
-            SensorTile(Loc.T("Arbeitsspeicher", "Memory"), Color.FromRgb(200, 120, 255), s => s.MemoryUsedPercent, s => $"{s.MemoryTotalGb:0} GB", "%"));
+            SensorTile("CPU temperature", Color.FromRgb(76, 141, 255), s => s.Cpu.TemperatureC, s => "Fan " + $"{s.Cpu.Rpm} RPM · {s.Cpu.DutyPercent} %", "°C"),
+            SensorTile("GPU temperature", Color.FromRgb(61, 220, 132), s => s.Gpu.TemperatureC, s => "Fan " + $"{s.Gpu.Rpm} RPM · {s.Gpu.DutyPercent} %", "°C"),
+            SensorTile("CPU load", Color.FromRgb(255, 181, 71), s => s.CpuLoadPercent, _ => "all cores", "%"),
+            SensorTile("Memory", Color.FromRgb(200, 120, 255), s => s.MemoryUsedPercent, s => $"{s.MemoryTotalGb:0} GB", "%"));
         root.Children.Add(tiles);
 
         root.Children.Add(KeyboardCard());
@@ -96,21 +94,20 @@ public sealed class DashboardPage(ControlCenter cc) : AppPage(cc)
     {
         var g = Cc.Settings.General;
         var s = new StackPanel();
-        s.Children.Add(SettingsPage.AutostartSwitch(Cc, Loc.T("Mit Windows starten", "Start with Windows"), Loc.T("Empfohlen: eigene Lüfterkurven laufen nur, solange die App läuft.",
-            "Recommended: custom fan curves only run while the app is running.")));
-        s.Children.Add(Ui.Switch(Loc.T("Beim Schließen im Infobereich weiterlaufen", "Keep running in the tray when closed"), g.CloseToTray,
+        s.Children.Add(SettingsPage.AutostartSwitch(Cc, "Start with Windows", "Recommended: custom fan curves only run while the app is running."));
+        s.Children.Add(Ui.Switch("Keep running in the tray when closed", g.CloseToTray,
             v => { g.CloseToTray = v; Cc.Store.SaveSoon(); },
-            Loc.T("Beenden dann über Rechtsklick auf das Symbol → Beenden.", "Then quit with a right-click on the icon → Exit.")));
+            "Then quit with a right-click on the icon → Exit."));
         Border? card = null;
-        var done = Ui.Button(Loc.T("Fertig", "Done"), () =>
+        var done = Ui.Button("Done", () =>
         {
             g.FirstRunDone = true;
             Cc.Store.SaveSoon();
             root.Children.Remove(card);
         }, accent: true);
         s.Children.Add(done);
-        card = Ui.Card(s, Loc.T("Willkommen bei ClevoControl", "Welcome to ClevoControl"),
-            Loc.T("Drei Einstellungen für den Start. Du findest sie später unter „Einstellungen“.", "Three settings to start with. You find them later under “Settings”."), Icons.Sparkle);
+        card = Ui.Card(s, "Welcome to ClevoControl",
+            "Three settings to start with. You find them later under “Settings”.", Icons.Sparkle);
         return card;
     }
 
@@ -122,9 +119,8 @@ public sealed class DashboardPage(ControlCenter cc) : AppPage(cc)
         void Show(List<string> names)
         {
             if (names.Count == 0) return;
-            var bar = Ui.InfoBar(Loc.T($"Clevo Control Center läuft und kann Lüfter und Licht überschreiben ({string.Join(", ", names)}).",
-                $"Clevo Control Center is running and may override fans and light ({string.Join(", ", names)})."), true);
-            var details = Ui.Button(Loc.T("Details", "Details"), () => Main.Navigate("system"));
+            var bar = Ui.InfoBar(", names)}).", true);
+            var details = Ui.Button("Details", () => Main.Navigate("system"));
             details.Margin = new Thickness(12, -4, 0, -4);
             details.VerticalAlignment = VerticalAlignment.Center;
             DockPanel.SetDock(details, Dock.Right);
@@ -180,12 +176,12 @@ public sealed class DashboardPage(ControlCenter cc) : AppPage(cc)
         var s = Cc.Settings;
         return
         [
-            new("kblight", Icons.Keyboard, () => Loc.T("Tastaturlicht", "Keyboard light"), () => s.Keyboard.Enabled,
+            new("kblight", Icons.Keyboard, () => "Keyboard light", () => s.Keyboard.Enabled,
                 () => { s.Keyboard.Enabled = !s.Keyboard.Enabled; Cc.ApplyKeyboard(); }),
-            new("profile", Icons.Lightning, () => Loc.T("Leistungsprofil", "Performance profile"), () => false, () => { },
+            new("profile", Icons.Lightning, () => "Performance profile", () => false, () => { },
                 Sub: () => PowerPage.ProfileName(s.Power.Profile), Open: ProfileMenu),
-            new("fanmax", Icons.Max, () => Loc.T("Lüfter voll", "Fans full"), () => s.Fan.Mode == FanMode.Max, () => Cc.ToggleFanBoost()),
-            new("lowhz", Icons.Monitor, () => Loc.T($"{s.Power.BatteryRefreshRate} Hz", $"{s.Power.BatteryRefreshRate} Hz"),
+            new("fanmax", Icons.Max, () => "Fans full", () => s.Fan.Mode == FanMode.Max, () => Cc.ToggleFanBoost()),
+            new("lowhz", Icons.Monitor, () => $"{s.Power.BatteryRefreshRate} Hz",
                 () => DisplayService.GetRefreshRate() < DisplayService.GetMaxRefreshRate(),
                 () =>
                 {
@@ -206,23 +202,23 @@ public sealed class DashboardPage(ControlCenter cc) : AppPage(cc)
         s.Children.Add(_editHint);
 
         // Sliders like the Windows 11 quick settings flyout.
-        s.Children.Add(IconSlider(Icons.Keyboard, Loc.T("Tastaturhelligkeit", "Keyboard brightness"), Cc.Settings.Keyboard.Brightness, v =>
+        s.Children.Add(IconSlider(Icons.Keyboard, "Keyboard brightness", Cc.Settings.Keyboard.Brightness, v =>
         {
             Cc.Settings.Keyboard.Brightness = (int)v;
             Cc.ApplyKeyboard();
         }));
 
-        _editButton = Ui.Button(Loc.T("Bearbeiten", "Edit"), () =>
+        _editButton = Ui.Button("Edit", () =>
         {
             _editing = !_editing;
-            _editButton!.Content = _editing ? Loc.T("Fertig", "Done") : Loc.T("Bearbeiten", "Edit");
+            _editButton!.Content = _editing ? "Done" : "Edit";
             FillTiles();
         }, icon: Icons.Edit);
         _editButton.Margin = new Thickness(0);
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
         DockPanel.SetDock(_editButton, Dock.Right);
         head.Children.Add(_editButton);
-        var title = Ui.Text(Loc.T("Schnelleinstellungen", "Quick settings"), 14, true);
+        var title = Ui.Text("Quick settings", 14, true);
         title.VerticalAlignment = VerticalAlignment.Center;
         head.Children.Add(title);
 
@@ -348,7 +344,7 @@ public sealed class DashboardPage(ControlCenter cc) : AppPage(cc)
         });
         var card = Ui.CardBorder(stack, new Thickness(0, 0, 0, 8));
         card.Cursor = Cursors.Hand;
-        card.ToolTip = Loc.T("Details unter „Sensoren“", "Details under “Sensors”");
+        card.ToolTip = "Details under “Sensors”";
         card.MouseLeftButtonUp += (_, _) => Main.Navigate("monitor");
         card.MouseEnter += (_, _) => card.SetResourceReference(Border.BackgroundProperty, "CardBackgroundFillColorSecondaryBrush");
         card.MouseLeave += (_, _) => card.SetResourceReference(Border.BackgroundProperty, Ui.CardBg);
@@ -371,7 +367,7 @@ public sealed class DashboardPage(ControlCenter cc) : AppPage(cc)
             var c = on ? Cc.Lighting.CurrentColor : RgbColor.Black;
             preview.Background = c.ToBrush();
             glow.Color = c.ToWpf();
-            label.Text = !on ? Loc.T("aus", "off") : c.ToHex();
+            label.Text = !on ? "off" : c.ToHex();
             label.Foreground = Ui.ContrastText(c);
         });
 
@@ -386,8 +382,8 @@ public sealed class DashboardPage(ControlCenter cc) : AppPage(cc)
                 Cc.ApplyKeyboard();
             }));
         }
-        var more = Ui.Button(Loc.T("Beleuchtung einstellen", "Lighting settings"), () => Main.Navigate("lighting"), icon: Icons.Color);
-        return Ui.Card(Ui.Stack(preview, swatches, more), Loc.T("Tastaturbeleuchtung", "Keyboard lighting"), icon: Icons.Color, indent: false);
+        var more = Ui.Button("Lighting settings", () => Main.Navigate("lighting"), icon: Icons.Color);
+        return Ui.Card(Ui.Stack(preview, swatches, more), "Keyboard lighting", icon: Icons.Color, indent: false);
     }
 
 }

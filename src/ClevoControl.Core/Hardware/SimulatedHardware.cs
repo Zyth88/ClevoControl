@@ -12,11 +12,16 @@ public sealed class SimulatedHardware : IClevoHardware
     private (byte Cpu, byte Gpu)? _duty;
     private PerformanceProfile _profile = PerformanceProfile.Entertainment;
 
-    public SimulatedHardware(string reason) => Description = $"Simulation – {reason}";
+    public SimulatedHardware(string reason, IChassisLightBar? chassisLightBar = null)
+    {
+        Description = $"Simulation – {reason}";
+        ChassisLightBar = chassisLightBar;
+    }
 
     public bool IsReal => false;
     public string Description { get; }
     public KeyboardType KeyboardType => KeyboardType.SingleZoneRgb;
+    public IChassisLightBar? ChassisLightBar { get; }
 
     public RgbColor LastColor { get; private set; } = RgbColor.White;
     public byte LastBrightness { get; private set; } = 255;
@@ -64,11 +69,6 @@ public sealed class SimulatedHardware : IClevoHardware
 
     public void SetPerformanceProfile(PerformanceProfile profile) => _profile = profile;
     public PerformanceProfile? ReadStoredPerformanceProfile() => _profile;
-    private ChargeLimitInfo _charge = new(false, 60, 90, [40, 50, 60, 70, 80], [60, 70, 80, 90, 100]);
-
-    public ChargeLimitInfo? ReadChargeLimit() => _charge;
-
-    public void SetChargeLimit(bool enabled, int start, int stop) => _charge = _charge with { Enabled = enabled, Start = start, Stop = stop };
 
     public byte[] ReadSpecBuffer() => new byte[256];
     public byte[] ReadFanBuffer() => new byte[256];

@@ -27,14 +27,13 @@
 | | |
 |---|---|
 | **Keyboard lighting** | One fixed RGB color for all keyboard zones, stepless brightness, favorites, white-balance calibration, auto-off when idle |
-| **Rear light bar** | Experimental color, brightness and on/off controls for supported ITE 8291, ITE 8911 X58 and Tongfang/Ionico controllers; separate from keyboard lighting |
-| **Status** | CPU/GPU temperature, CPU load and battery level |
+| **Rear light bar** | Follows keyboard color, brightness and on/off controls for supported ITE 8291, ITE 8911 X58 and Tongfang/Ionico controllers |
+| **Status** | CPU/GPU temperature and CPU load |
 | **Fans** | Live RPM/duty/temperatures, auto / max / **fixed speed** / custom fan curve with a hard-coded safety net, settings remembered **per performance profile** |
 | **Monitor** | Detailed graphs: load and clock **per CPU core**, NVIDIA GPU load, VRAM, clocks, power draw (NVML), temperature and fan history |
 | **System** | Model, BIOS, EC firmware, drivers – copied for bug reports with one click; overview of Clevo background software, and switching off its autostart in *Settings* |
-| **Battery** | Health, capacity, cycles; **FlexiCharger** charge limit on models that expose it to software (experimental) |
 | **Performance** | Clevo profiles (Quiet, Power saving, Performance, Entertainment), automatic AC/battery switching, lower refresh rate on battery |
-| **More** | Tray menu, autostart, light & dark mode, German & English |
+| **More** | Tray menu, autostart, light & dark mode |
 | **Quick settings** | Windows 11 style tiles on the home page (keyboard light, profile, fans full), configurable, plus keyboard brightness |
 | **Command line** | The `clevoctl` command-line tool for status and basic control |
 
@@ -71,7 +70,7 @@ Models someone actually ran ClevoControl on. ✅ works · ⚠️ partly · ❌ d
 
 | Model (board) | Keyboard | Windows | Notes |
 |---|---|---|---|
-| Clevo N9x0TD_TF (N950TD, N960TF) | 1-zone RGB | ✅ | Development machine. Static color, brightness, sensors, fan modes and curve, performance profiles. FlexiCharger not available via software (BIOS only). |
+| Clevo N9x0TD_TF (N950TD, N960TF) | 1-zone RGB | ✅ | Development machine. Static color, brightness, sensors, fan modes and curve, performance profiles. |
 
 **Your model is missing?** Please open a
 [model report](https://github.com/Jannik99/ClevoControl/issues/new?template=model_report.yml), even if only

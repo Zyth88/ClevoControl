@@ -23,7 +23,7 @@ public enum VendorStartupKind
 /// <summary>One autostart entry of other vendor software (Clevo Control Center, TUXEDO Control Center …).</summary>
 /// <param name="Id">Kind-specific locator, e.g. <c>run|HKLM|Run|Name</c>. Only meant for <see cref="VendorAutostart.SetEnabled"/>.</param>
 /// <param name="Name">Entry name as the system shows it (Run value name, service display name, task name …).</param>
-/// <param name="Description">What the program is (localised through <see cref="VendorAutostart.Text"/>).</param>
+/// <param name="Description">What the program is.</param>
 /// <param name="Enabled">True when it starts automatically.</param>
 /// <param name="NeedsAdmin">Changing it asks for admin rights (UAC).</param>
 /// <param name="Warning">Side effect of turning it off, or null.</param>
@@ -45,9 +45,6 @@ public sealed record VendorStartupItem(string Id, string Name, string Descriptio
 /// </summary>
 public static class VendorAutostart
 {
-    /// <summary>Translator (German, English) for descriptions and warnings. The UI sets it to its Loc.T.</summary>
-    public static Func<string, string, string> Text { get; set; } = (_, en) => en;
-
     private const string Approved = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\";
     private const string SystemAppData = @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData";
     private const string ServicesKey = @"SYSTEM\CurrentControlSet\Services";
@@ -94,27 +91,25 @@ public static class VendorAutostart
         var all = string.Join(" ", texts.Where(t => !string.IsNullOrEmpty(t)));
         bool Has(string pattern) => Regex.IsMatch(all, pattern, RegexOptions.IgnoreCase);
         if (Has(@"DCHUService|CCDCHU|Hotkey Service"))
-            return (Text("Clevo-Hintergrunddienst: startet die Fn-Tasten-App und meldet Energieereignisse.",
-                    "Clevo background service: starts the Fn-key app and handles power events."),
-                Text("Ohne diesen Dienst funktionieren Fn-Tasten und Bildschirmanzeigen (OSD) evtl. nicht mehr. ClevoControl selbst braucht ihn nicht.",
-                    "Without this service, Fn keys and on-screen popups (OSD) may stop working. ClevoControl itself does not need it."));
+            return ("Clevo background service: starts the Fn-key app and handles power events.",
+                "Without this service, Fn keys and on-screen popups (OSD) may stop working. ClevoControl itself does not need it.");
         if (Has(@"\bFnKey|FnhotkeysandOSD"))
-            return (Text("Fn-Tasten und Bildschirmanzeigen (Feststelltaste, Lautstärke …).", "Fn keys and on-screen popups (caps lock, volume …)."),
-                Text("Ohne diese App funktionieren manche Fn-Tasten und das OSD evtl. nicht mehr.", "Without it, some Fn keys and the OSD may stop working."));
+            return ("Fn keys and on-screen popups (caps lock, volume …).",
+                "Without it, some Fn keys and the OSD may stop working.");
         if (Has("HKClipSvc"))
-            return (Text("Clevo-Hilfsdienst für Hotkeys.", "Clevo helper service for hotkeys."),
-                Text("Kann einzelne Clevo-Hotkeys betreffen.", "May affect some Clevo hotkeys."));
+            return ("Clevo helper service for hotkeys.",
+                "May affect some Clevo hotkeys.");
         if (Has("LedKeyboardSetting"))
-            return (Text("Clevos Tastaturlicht-App, überschreibt das Licht von ClevoControl.", "Clevo's keyboard light app; overrides ClevoControl's lighting."), null);
+            return ("Clevo's keyboard light app; overrides ClevoControl's lighting.", null);
         if (Has("Flexikey"))
-            return (Text("Clevos Makro- und Tastenbelegungs-Tool.", "Clevo's macro and key remapping tool."), null);
+            return ("Clevo's macro and key remapping tool.", null);
         if (Has(@"FanSpeedSetting|Fan[ _]Speed|504814C03D814"))
-            return (Text("Clevos Lüfter-App, überschreibt die Lüftersteuerung.", "Clevo's fan app; overrides the fan control."), null);
+            return ("Clevo's fan app; overrides the fan control.", null);
         if (Has(@"tuxedo"))
-            return (Text("TUXEDOs eigene Steuer-App (Infobereich).", "TUXEDO's own control app (tray)."), null);
+            return ("TUXEDO's own control app (tray).", null);
         if (Has(@"ControlCenter|Control[ _]Center|\bCC30\b"))
-            return (Text("Control Center des Herstellers: setzt Lüfter, Licht und Profile.", "The vendor's Control Center: sets fans, light and profiles."), null);
-        return (Text("Software des Laptop-Herstellers.", "Software from the laptop vendor."), null);
+            return ("The vendor's Control Center: sets fans, light and profiles.", null);
+        return ("Software from the laptop vendor.", null);
     }
 
     // ------------------------------------------------------------------ StartupApproved values (pure)
@@ -186,14 +181,14 @@ public static class VendorAutostart
     {
         var kind = item.Kind switch
         {
-            VendorStartupKind.RunEntry => Text("Autostart-Eintrag", "Startup entry"),
-            VendorStartupKind.StartupFolder => Text("Autostart-Ordner", "Startup folder"),
-            VendorStartupKind.PackageTask => Text("App-Starttask", "App startup task"),
-            VendorStartupKind.ScheduledTask => Text("Geplante Aufgabe", "Scheduled task"),
-            VendorStartupKind.Service => Text("Dienst", "Service"),
+            VendorStartupKind.RunEntry => "Startup entry",
+            VendorStartupKind.StartupFolder => "Startup folder",
+            VendorStartupKind.PackageTask => "App startup task",
+            VendorStartupKind.ScheduledTask => "Scheduled task",
+            VendorStartupKind.Service => "Service",
             _ => "",
         };
-        return item.NeedsAdmin ? kind + " · " + Text("braucht Adminrechte", "needs admin rights") : kind;
+        return item.NeedsAdmin ? kind + " · needs admin rights" : kind;
     }
 
     // ------------------------------------------------------------------ discovery
@@ -504,7 +499,7 @@ public static class VendorAutostart
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
-            error = Text("Abgebrochen (Administratorrechte nicht erteilt).", "Cancelled (admin rights not granted).");
+            error = "Cancelled (admin rights not granted).";
             return false;
         }
     }

@@ -20,8 +20,6 @@ if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
           fan auto|max                   fan mode
           fan duty <cpu%> [gpu%]         fixed fan duty (use with care; 'fan auto' to undo)
           profile quiet|powersaving|performance|entertainment
-          charge status                  charge limit state (if the model supports it)
-          charge <start> <stop> | charge off
           gpu [seconds]                  GPU load (NVIDIA via NVML; Windows also shows integrated GPUs)
           sysinfo                        model, BIOS, EC, drivers (for bug reports)
           dump                           raw EC buffers (for bug reports)
@@ -76,17 +74,6 @@ try
         case "profile":
             hw.SetPerformanceProfile(Enum.Parse<PerformanceProfile>(Arg(1), true));
             break;
-        case "charge":
-        {
-            var info = hw.ReadChargeLimit();
-            if (info is null) { Console.WriteLine("FlexiCharger is not supported via software on this model."); break; }
-            if (args.Length > 1 && args[1].Equals("off", StringComparison.OrdinalIgnoreCase)) hw.SetChargeLimit(false, info.Start, info.Stop);
-            else if (args.Length > 2) hw.SetChargeLimit(true, int.Parse(args[1]), int.Parse(args[2]));
-            info = hw.ReadChargeLimit()!;
-            Console.WriteLine($"Enabled: {info.Enabled}, start {info.Start} %, stop {info.Stop} %");
-            Console.WriteLine($"Allowed start: {string.Join(", ", info.StartOptions)} / stop: {string.Join(", ", info.StopOptions)}");
-            break;
-        }
         case "gpu":
         {
             using var nv = new ClevoControl.Core.Monitoring.GpuMonitor();

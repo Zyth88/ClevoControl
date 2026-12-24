@@ -16,7 +16,6 @@ int GetDCHU_Data_Buffer(int command, uint8_t* buffer /*256*/);
 int GetDCHU_Data_Integer(int command, int* value);
 int ReadAppSettings(int page, int offset, int length, uint8_t* buffer);   // Clevo app settings store
 int WriteAppSettings(int page, int offset, int length, uint8_t* buffer);
-int SetDCHU_DataEx(int command, uint8_t* data, int length, uint8_t* out);
 ```
 
 Most setters take a 32-bit little-endian argument (`length = 4`).
@@ -84,6 +83,16 @@ Argument `0x190000VV`, where `VV` is simply Clevo's UI index (verified from the 
 
 Clevo's apps also store the UI index with `WriteAppSettings(1, 1, 1, …)`; ClevoControl does the same so both stay in sync.
 
+When enabled (the default), ClevoControl also synchronizes the Windows power overlay through `PowerSetActiveOverlayScheme`:
+
+| Clevo profile | Windows power mode |
+|---|---|
+| Quiet / Power saving | Best power efficiency |
+| Entertainment | Balanced |
+| Performance | Best performance |
+
+This is separate from the EC profile and requires Windows 11 22H2 or newer. The user can disable synchronization and choose the Windows mode independently.
+
 ## Other `0x79` sub-commands seen in Clevo's apps (not used)
 
 `0x18`, `0x1A` (airplane mode), `0x22`, `0x27`, `0x28`, `0x29`, `0x2A`, `0x2C`, `0x2D`. Their meaning is unknown; the strings in Clevo's apps are encrypted.
@@ -98,16 +107,3 @@ They are deliberately **not** probed – writing unknown EC commands can misconf
 | 2, 35 | keyboard brightness level in Clevo's app |
 | 4, 5 | fan mode in Clevo's app |
 
-## SetDCHU_DataEx – command `4` (request/response, 256 bytes each)
-
-Only exported by the InsydeDCHU.dll copies inside Clevo's Store apps (not by the driver-store copy).
-ClevoControl copies such a DLL into `%LOCALAPPDATA%\ClevoControl\dchu` on first use.
-The first request byte is a sub-command (seen in Clevo's Control Center):
-
-| Sub | Direction | Meaning |
-|---|---|---|
-| `30` | read | FlexiCharger: `[0]` enabled, `[1]` start %, `[2]` stop %, `[16..31]` allowed start values, `[32..47]` allowed stop values (all zero = not supported) |
-| `31` | write | FlexiCharger: request `[31, enabled, start, stop]` |
-| `7`, `8`, `21`, `22`, `24`, `25`, `26` | ? | other Control Center features, not used |
-
-On the N9x0TD_TF the FlexiCharger response is all zero (not supported via software; the BIOS option is the only way there).

@@ -17,7 +17,7 @@ public enum ChangeSource
     FanProfile,
 }
 
-/// <summary>Last state change: source, a localized one-line description and when it happened.</summary>
+/// <summary>Last state change: source, a one-line description and when it happened.</summary>
 public sealed record StateChange(ChangeSource Source, string Description, DateTime Time);
 
 /// <summary>Wires all services together. One instance per app.</summary>
@@ -44,24 +44,15 @@ public sealed class ControlCenter : IDisposable
         }
         else
         {
-            Power.SetProfile(Settings.Power.Profile);
+            Power.SetProfile(Settings.Power.Profile, Settings.Power.SyncWindowsPowerMode);
         }
         var startProfile = Settings.Power.Profile;
         Power.CheckPowerSource(Settings.Power, force: Settings.Power.AutoSwitch);
         if (Settings.Power.Profile != startProfile) store.SaveSoon();
         _powerTimer = new Timer(_ => { try { CheckPowerSource(); } catch { } }, null, 5000, 5000);
-
-        German = Language.IsGerman(Settings.General.Language);
-
-        if (Hardware.ChassisLightBar is not null) ApplyChassisLightBar();
     }
 
     // ------------------------------------------------------------------ status: last change source
-
-    /// <summary>Language of texts produced by Core (notifications, <see cref="StateChange.Description"/>), fixed at start like the apps' Loc.</summary>
-    public bool German { get; }
-
-    private string T(string de, string en) => German ? de : en;
 
     /// <summary>Who changed the state last, with a description for the UI (null = nothing since start).</summary>
     public StateChange? LastChange { get; private set; }
@@ -94,24 +85,24 @@ public sealed class ControlCenter : IDisposable
     {
         if (t_featureDepth > 0) return;
         if (LastChange?.Source is null or ChangeSource.User) return;
-        LastChange = new StateChange(ChangeSource.User, T("Von Hand eingestellt", "Set by hand"), DateTime.Now);
+        LastChange = new StateChange(ChangeSource.User, "Set by hand", DateTime.Now);
         StatusChanged?.Invoke();
     }
 
-    internal static string ProfileText(PerformanceProfile p, bool de) => p switch
+    internal static string ProfileText(PerformanceProfile p) => p switch
     {
-        PerformanceProfile.Quiet => de ? "Leise" : "Quiet",
-        PerformanceProfile.PowerSaving => de ? "Stromsparen" : "Power saving",
-        PerformanceProfile.Performance => de ? "Maximale Leistung" : "Max performance",
-        _ => de ? "Ausgewogen" : "Balanced",
+        PerformanceProfile.Quiet => "Quiet",
+        PerformanceProfile.PowerSaving => "Power saving",
+        PerformanceProfile.Performance => "Max performance",
+        _ => "Balanced",
     };
 
-    internal static string FanModeText(FanMode m, bool de) => m switch
+    internal static string FanModeText(FanMode m) => m switch
     {
         FanMode.Max => "Maximum",
-        FanMode.Custom => de ? "Eigene Kurve" : "Custom curve",
-        FanMode.Static => de ? "Feste Drehzahl" : "Static speed",
-        _ => de ? "Automatisch" : "Automatic",
+        FanMode.Custom => "Custom curve",
+        FanMode.Static => "Static speed",
+        _ => "Automatic",
     };
 
     /// <summary>
@@ -126,8 +117,7 @@ public sealed class ControlCenter : IDisposable
         if (Settings.Power.AutoSwitch && Power.ActiveProfile is { } p && p != before)
         {
             Store.SaveSoon();
-            ReportChange(ChangeSource.PowerAutoSwitch, T($"Profil „{ProfileText(p, true)}“ vom Netzteil-Automatismus gesetzt ({(PowerService.IsOnAc ? "Netzteil" : "Akku")})",
-                $"Profile “{ProfileText(p, false)}” set by the AC/battery auto-switch ({(PowerService.IsOnAc ? "on AC" : "on battery")})"));
+            ReportChange(ChangeSource.PowerAutoSwitch, $"Profile “{ProfileText(p)}” set by the AC/battery auto-switch ({(PowerService.IsOnAc ? "on AC" : "on battery")})");
         }
     }
 
@@ -149,28 +139,6 @@ public sealed class ControlCenter : IDisposable
     {
         NoteManualChange();
         Lighting.Apply(Settings.Keyboard);
-        Store.SaveSoon();
-    }
-
-    public string? ChassisLightBarError { get; private set; }
-
-    public void ApplyChassisLightBar()
-    {
-        NoteManualChange();
-        if (Hardware.ChassisLightBar is { } lightBar)
-        {
-            try
-            {
-                var settings = Settings.RearLightBar;
-                lightBar.Apply(settings.Enabled, settings.Color, settings.Brightness);
-                ChassisLightBarError = null;
-            }
-            catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception)
-            {
-                ChassisLightBarError = ex.Message;
-                Log.Warn("Rear light bar update failed: " + ex.Message);
-            }
-        }
         Store.SaveSoon();
     }
 
@@ -254,8 +222,7 @@ public sealed class ControlCenter : IDisposable
         UpdateSensorPolling();
         Store.SaveSoon();
         if (t_featureDepth == 0)
-            ReportChange(ChangeSource.FanProfile, T($"Lüfter vom Profil „{ProfileText(profile, true)}“ übernommen (Lüfter pro Profil)",
-                $"Fans loaded from profile “{ProfileText(profile, false)}” (fans per profile)"));
+            ReportChange(ChangeSource.FanProfile, $"Fans loaded from profile “{ProfileText(profile)}” (fans per profile)");
         FanSettingsSwapped?.Invoke();
     }
 
